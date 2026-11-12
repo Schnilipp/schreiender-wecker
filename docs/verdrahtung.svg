@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14">
+  <title>Verdrahtung Der seltsame Wecker</title>
+  <rect width="960" height="600" fill="#ffffff"/>
+  <text x="24" y="34" font-size="20" font-weight="600" fill="#1d1d1f">Verdrahtung (logisch, Pins nach Platinen-Beschriftung anschließen)</text>
+
+  <!-- ESP32-C3 SuperMini -->
+  <rect x="380" y="70" width="200" height="440" rx="10" fill="#1f3b5c"/>
+  <text x="480" y="98" text-anchor="middle" fill="#fff" font-weight="600">ESP32-C3 SuperMini</text>
+  <rect x="455" y="58" width="50" height="16" rx="3" fill="#9aa0a6"/>
+  <text x="480" y="70" text-anchor="middle" font-size="10" fill="#1d1d1f">USB-C</text>
+  <g fill="#fff" font-size="13">
+    <text x="392" y="140">3V3</text>
+    <text x="392" y="170">GND</text>
+    <text x="392" y="200">GPIO 4</text>
+    <text x="392" y="230">GPIO 6</text>
+    <text x="392" y="260">GPIO 3</text>
+    <text x="392" y="290">GPIO 5</text>
+    <text x="392" y="320">GPIO 7</text>
+    <text x="392" y="350">GPIO 1</text>
+    <text x="568" y="140" text-anchor="end">5V</text>
+    <text x="568" y="170" text-anchor="end">GND</text>
+    <text x="568" y="200" text-anchor="end">GPIO 20</text>
+    <text x="568" y="230" text-anchor="end">GPIO 21</text>
+    <text x="568" y="260" text-anchor="end">GPIO 10</text>
+    <text x="568" y="430" text-anchor="end">GPIO 10</text>
+    <text x="568" y="460" text-anchor="end">GND</text>
+  </g>
+
+  <!-- Display -->
+  <rect x="40" y="110" width="200" height="270" rx="10" fill="#e8eef7" stroke="#1f3b5c" stroke-width="2"/>
+  <text x="140" y="96" text-anchor="middle" font-weight="600" fill="#1d1d1f">Display GC9B72 2,1"</text>
+  <g font-size="13" fill="#1d1d1f">
+    <text x="228" y="140" text-anchor="end">VCC</text>
+    <text x="228" y="170" text-anchor="end">GND</text>
+    <text x="228" y="200" text-anchor="end">SCL</text>
+    <text x="228" y="230" text-anchor="end">SDA</text>
+    <text x="228" y="260" text-anchor="end">RST</text>
+    <text x="228" y="290" text-anchor="end">DC</text>
+    <text x="228" y="320" text-anchor="end">CS</text>
+    <text x="228" y="350" text-anchor="end">BL</text>
+    <text x="52" y="372" fill="#6b6f76" font-size="12">SDO, TE: frei</text>
+  </g>
+  <g stroke-width="3" fill="none">
+    <line x1="240" y1="135" x2="380" y2="135" stroke="#d62728"/>
+    <line x1="240" y1="165" x2="380" y2="165" stroke="#111"/>
+    <line x1="240" y1="195" x2="380" y2="195" stroke="#ff7f0e"/>
+    <line x1="240" y1="225" x2="380" y2="225" stroke="#e5c100"/>
+    <line x1="240" y1="255" x2="380" y2="255" stroke="#2ca02c"/>
+    <line x1="240" y1="285" x2="380" y2="285" stroke="#1f77b4"/>
+    <line x1="240" y1="315" x2="380" y2="315" stroke="#9467bd"/>
+    <line x1="240" y1="345" x2="380" y2="345" stroke="#8c564b"/>
+  </g>
+
+  <!-- MAX98357A -->
+  <rect x="720" y="110" width="200" height="190" rx="10" fill="#f1ecf8" stroke="#6a3d9a" stroke-width="2"/>
+  <text x="820" y="96" text-anchor="middle" font-weight="600" fill="#1d1d1f">Ton A: MAX98357A (SOUND_MODE 2)</text>
+  <g font-size="13" fill="#1d1d1f">
+    <text x="732" y="140">VIN</text>
+    <text x="732" y="170">GND</text>
+    <text x="732" y="200">BCLK</text>
+    <text x="732" y="230">LRC</text>
+    <text x="732" y="260">DIN</text>
+    <text x="732" y="288" fill="#6b6f76" font-size="12">SD, GAIN: frei</text>
+  </g>
+  <g stroke-width="3" fill="none">
+    <line x1="580" y1="135" x2="720" y2="135" stroke="#d62728"/>
+    <line x1="580" y1="165" x2="720" y2="165" stroke="#111"/>
+    <line x1="580" y1="195" x2="720" y2="195" stroke="#17becf"/>
+    <line x1="580" y1="225" x2="720" y2="225" stroke="#bcbd22"/>
+    <line x1="580" y1="255" x2="720" y2="255" stroke="#e377c2"/>
+  </g>
+  <circle cx="860" cy="350" r="30" fill="#d9d9de" stroke="#444" stroke-width="2"/>
+  <circle cx="860" cy="350" r="12" fill="#888"/>
+  <text x="860" y="400" text-anchor="middle" fill="#1d1d1f" font-size="13">Lautsprecher 28 mm, 8 Ω</text>
+  <path d="M 900 300 L 900 330 L 890 340" stroke="#444" stroke-width="2.5" fill="none"/>
+  <path d="M 820 300 L 820 330 L 830 340" stroke="#444" stroke-width="2.5" fill="none"/>
+  <text x="826" y="318" font-size="11" fill="#444">−</text>
+  <text x="904" y="318" font-size="11" fill="#444">+</text>
+
+  <!-- Piezo -->
+  <rect x="720" y="420" width="200" height="70" rx="10" fill="#fdf1e3" stroke="#c76b00" stroke-width="2"/>
+  <text x="820" y="512" text-anchor="middle" font-weight="600" fill="#1d1d1f">Ton B: Piezo passiv (SOUND_MODE 1)</text>
+  <g font-size="13" fill="#1d1d1f">
+    <text x="732" y="450">+</text>
+    <text x="732" y="476">−</text>
+  </g>
+  <g stroke-width="3" fill="none">
+    <line x1="580" y1="425" x2="720" y2="445" stroke="#e377c2"/>
+    <line x1="580" y1="455" x2="720" y2="471" stroke="#111"/>
+  </g>
+
+  <text x="24" y="560" font-size="13" fill="#444">Display nur an 3V3 (nie 5V). MAX98357A an 5V. Ton A und Ton B nicht gleichzeitig (beide GPIO 10). Ohne Ton bleiben die rechten Teile weg.</text>
+  <text x="24" y="582" font-size="13" fill="#444">Strom: USB-C-Netzteil 5 V / 1 A an den ESP32-C3. Litzen direkt anlöten, ca. 8 cm lang.</text>
+</svg>

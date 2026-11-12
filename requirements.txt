@@ -1,0 +1,5 @@
+# Nur fuer die Werkzeuge in tools/ und cad/ noetig (nicht fuer die Firmware)
+pillow>=10.1
+numpy>=1.26
+trimesh>=4.0
+platformio>=6.1

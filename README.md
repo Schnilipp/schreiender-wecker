@@ -1,0 +1,109 @@
+# Der seltsame Wecker
+
+Ein Nachbau des schreienden Weckers aus *Die drei ??? und der seltsame Wecker*: ein 3D‑gedrucktes Gehäuse mit
+2,1"-Rund-Display und **animiertem Roboter-Zifferblatt**. Die Augen schauen umher und blinzeln, der Mund geht auf und
+zu, Zahnräder greifen ineinander, die Zeiger laufen nach der echten Uhrzeit (WLAN/NTP). Zur Weckzeit **schreit** er,
+auf Wunsch auch hörbar über einen kleinen Lautsprecher.
+
+| Zifferblatt | Gehäuse |
+|---|---|
+| ![Zifferblatt](docs/dial_preview.png) | ![Gehäuse](docs/gehaeuse_vorne.png) |
+
+**Ohne Hardware ansehen:** [`docs/simulator.html`](docs/simulator.html) im Browser öffnen. Die Animationen und
+der Schrei-Ton laufen dort genau wie auf dem Wecker.
+
+## Auf einen Blick
+
+| | |
+|---|---|
+| Mikrocontroller | ESP32‑C3 SuperMini (Strom über USB‑C) |
+| Display | 2,1" rund, GC9B72, 360 × 360, SPI |
+| Ton (optional) | MAX98357A + Lautsprecher 28 mm **oder** passiver Piezo 12 mm |
+| Gehäuse | 4 Druckteile, schraubenlos (Schnapplaschen), ohne Stützen druckbar, Ø 90 × 34 mm |
+| Firmware | PlatformIO / Arduino, eigener Ganzzahl-Renderer mit Kantenglättung |
+
+## Los geht's
+
+Die komplette **[Bauanleitung mit Funktionsbeschreibung](docs/ANLEITUNG.md)** führt durch alle Schritte:
+
+1. [Teile besorgen](docs/ANLEITUNG.md#2-stückliste)
+2. [Gehäuse drucken](docs/ANLEITUNG.md#4-gehäuse-drucken): STL-Dateien in [`cad/stl/`](cad/stl/)
+3. [Verdrahten](docs/ANLEITUNG.md#5-verdrahtung): ![Verdrahtung](docs/verdrahtung.svg)
+4. [Firmware flashen](docs/ANLEITUNG.md#6-firmware-flashen-und-einrichten): `pio run -t upload` im Ordner `firmware/`
+5. [Zusammenbauen](docs/ANLEITUNG.md#7-zusammenbau)
+6. Bei Problemen hilft die [Fehlersuche](docs/ANLEITUNG.md#8-inbetriebnahme-und-fehlersuche)
+
+## Projektstruktur
+
+```
+schreiender-wecker/
+├── README.md                  diese Übersicht
+├── LICENSE                    MIT (eigener Code und Modelle)
+├── requirements.txt           Python-Pakete für die Werkzeuge
+├── firmware/                  PlatformIO-Projekt für den ESP32-C3
+│   ├── platformio.ini
+│   ├── include/config.h       alle Einstellungen (Pins, Weckzeit, Ton, Nachtmodus)
+│   ├── include/dial_bg.h      Zifferblatt-Bild (generiert)
+│   ├── include/dial_layout.h  Positionen der animierten Teile (generiert)
+│   ├── src/main.cpp           Ablauf, Uhrzeit, Animationen
+│   ├── src/render.cpp/.h      Software-Rasterizer mit Anti-Aliasing
+│   ├── src/sound.cpp/.h       Piezo- oder I2S-Schrei
+│   └── lib/Arduino_GC9B72/    Display-Treiber (MIT, MaliosDark)
+├── cad/
+│   ├── seltsamer_wecker.f3d   Fusion-Modell (mit Zeitleiste, änderbar)
+│   ├── seltsamer_wecker.step  neutrales CAD-Format
+│   ├── stl/                   druckfertige, ausgerichtete STL-Dateien
+│   └── stl_druckausrichtung.py  richtet aus Fusion exportierte STLs fürs Drucken aus
+├── tools/make_dial.py         erzeugt Zifferblatt, Layout, Vorschau und Simulator-Bild
+└── docs/
+    ├── ANLEITUNG.md           ausführliche Bau- und Funktionsanleitung
+    ├── simulator.html         Vorschau im Browser (Animation + Ton)
+    ├── verdrahtung.svg        Verdrahtungsplan
+    └── *.png                  Bilder von Zifferblatt und Gehäuse
+```
+
+## Werkzeuge (optional)
+
+Nur nötig, wenn du Zifferblatt oder Gehäuse änderst. Die fertigen Dateien liegen bereits im Projekt.
+
+```bash
+pip install -r requirements.txt
+```
+
+```bash
+python tools/make_dial.py
+```
+
+## Auf GitHub veröffentlichen
+
+```bash
+git init
+```
+
+```bash
+git add .
+```
+
+```bash
+git commit -m "Der seltsame Wecker"
+```
+
+```bash
+git remote add origin https://github.com/<dein-name>/schreiender-wecker.git
+```
+
+```bash
+git push -u origin main
+```
+
+Das Build-Verzeichnis `firmware/.pio/` ist per `.gitignore` ausgeschlossen. Die Fusion-Datei (1 MB) und die STLs
+dürfen mit ins Repository.
+
+## Lizenz und Hinweis
+
+Eigener Code, Zifferblatt-Generator und 3D-Modelle stehen unter der [MIT-Lizenz](LICENSE). Der Display-Treiber in
+`firmware/lib/Arduino_GC9B72` ist ebenfalls MIT-lizenziert (© MaliosDark, siehe dortige `LICENSE`).
+
+Dies ist ein privates, nicht-kommerzielles Fan-Projekt. *Die drei ???* ist eine Marke der jeweiligen Rechteinhaber.
+Das Zifferblatt ist eine eigene, prozedural gezeichnete Nachempfindung im Stil des Covers und enthält kein
+Original-Artwork.
