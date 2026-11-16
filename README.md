@@ -27,7 +27,7 @@ der Schrei-Ton laufen dort genau wie auf dem Wecker.
 Die komplette **[Bauanleitung mit Funktionsbeschreibung](docs/ANLEITUNG.md)** führt durch alle Schritte:
 
 1. [Teile besorgen](docs/ANLEITUNG.md#2-stückliste)
-2. [Gehäuse drucken](docs/ANLEITUNG.md#4-gehäuse-drucken): STL-Dateien in [`cad/stl/`](cad/stl/)
+2. [Gehäuse drucken](docs/ANLEITUNG.md#4-gehäuse-drucken): jedes Teil einzeln als 3MF/STL in [`cad/druckteile/`](cad/druckteile/)
 3. [Verdrahten](docs/ANLEITUNG.md#5-verdrahtung): ![Verdrahtung](docs/verdrahtung.svg)
 4. [Firmware flashen](docs/ANLEITUNG.md#6-firmware-flashen-und-einrichten): `pio run -t upload` im Ordner `firmware/`
 5. [Zusammenbauen](docs/ANLEITUNG.md#7-zusammenbau)
@@ -52,8 +52,8 @@ schreiender-wecker/
 ├── cad/
 │   ├── seltsamer_wecker.f3d   Fusion-Modell (mit Zeitleiste, änderbar)
 │   ├── seltsamer_wecker.step  neutrales CAD-Format
-│   ├── stl/                   druckfertige, ausgerichtete STL-Dateien
-│   └── stl_druckausrichtung.py  richtet aus Fusion exportierte STLs fürs Drucken aus
+│   ├── druckteile/            jedes Teil einzeln: 3MF + STL + Vorschau, druckfertig ausgerichtet
+│   └── stl_druckausrichtung.py  erzeugt die Druckteile aus einem Fusion-Export
 ├── tools/make_dial.py         erzeugt Zifferblatt, Layout, Vorschau und Simulator-Bild
 └── docs/
     ├── ANLEITUNG.md           ausführliche Bau- und Funktionsanleitung
@@ -96,7 +96,7 @@ git remote add origin https://github.com/<dein-name>/schreiender-wecker.git
 git push -u origin main
 ```
 
-Das Build-Verzeichnis `firmware/.pio/` ist per `.gitignore` ausgeschlossen. Die Fusion-Datei (1 MB) und die STLs
+Das Build-Verzeichnis `firmware/.pio/` ist per `.gitignore` ausgeschlossen. Die Fusion-Datei (1 MB) und die Druckteile
 dürfen mit ins Repository.
 
 ## Lizenz und Hinweis

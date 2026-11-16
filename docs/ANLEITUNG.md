@@ -69,15 +69,16 @@ Ton A und Ton B schließen sich aus. Ohne beides funktioniert der Wecker genauso
 
 ## 4. Gehäuse drucken
 
-Alle STL-Dateien in [`cad/stl/`](../cad/stl/) liegen schon richtig auf dem Druckbett. Einfach in den Slicer laden,
-**ohne Stützen** drucken.
+Jedes Teil liegt einzeln in [`cad/druckteile/`](../cad/druckteile/), als **3MF** (empfohlen) und als **STL**,
+schon richtig auf dem Druckbett. Einfach die Datei in den Slicer ziehen und **ohne Stützen** drucken. Die
+[Druckliste](../cad/druckteile/README.md) dort zeigt jedes Teil mit Vorschaubild.
 
 | Datei | Lage auf dem Bett | Dauer ca. |
 |---|---|---|
-| `1_frontring.stl` | Front (Sichtseite) unten | 2 h |
-| `2_gehaeuse_mit_sockel.stl` | Rückwand unten | 5 h |
-| `3_stecker_attrappe.stl` | stehend, Zapfen unten | 20 min |
-| `4_weckerknopf.stl` | stehend, Zapfen unten | 10 min |
+| `1_frontring.3mf` / `.stl` | Front (Sichtseite) unten | 2 h |
+| `2_gehaeuse_mit_sockel.3mf` / `.stl` | Rückwand unten | 5 h |
+| `3_stecker_attrappe.3mf` / `.stl` | stehend, Zapfen unten | 20 min |
+| `4_weckerknopf.3mf` / `.stl` | stehend, Zapfen unten | 10 min |
 
 **Empfohlene Einstellungen:** 0,2 mm Schichthöhe, 3 Wände, 15–20 % Infill, Düse 0,4 mm, Brim nur bei den beiden
 kleinen Teilen. PETG federt bei den Schnapplaschen gutmütiger, PLA geht aber auch.

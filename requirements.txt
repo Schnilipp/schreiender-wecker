@@ -2,4 +2,6 @@
 pillow>=10.1
 numpy>=1.26
 trimesh>=4.0
+networkx>=3.0
+lxml>=5.0
 platformio>=6.1
