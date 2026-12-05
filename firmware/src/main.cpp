@@ -88,6 +88,16 @@ static bool timeValid = false;
 
 static inline float frand(float a, float b) { return a + (b - a) * (esp_random() / 4294967295.0f); }
 
+// Uhrzeit lesen. Bewusst NICHT getLocalTime(&t, 0): Diese Arduino-Funktion gibt
+// false zurueck, ohne die Uhr zu lesen, wenn millis() zwischen ihrem Start und der
+// Schleifenpruefung weiterzaehlt. Das liess die Zeiger sporadisch auf 12 springen.
+static bool readLocalTime(struct tm &t) {
+  time_t now = time(nullptr);
+  if (now < 1700000000) return false;  // vor Nov. 2023 = noch nicht synchronisiert
+  localtime_r(&now, &t);
+  return true;
+}
+
 // ---------------------------------------------------------------- Szene
 static const float HOUR_LEN = 88, MIN_LEN = 128, SEC_LEN = 136, TAIL = 14;
 static const float HOUR_R = 6, MIN_R = 4.5f, OUTL = 2;
@@ -109,7 +119,15 @@ static Rect handRect(float deg, float len, float r) {
 
 static Rect handsRect(const HandState &h) {
   Rect r = unite(handRect(h.hourDeg, HOUR_LEN, HOUR_R), handRect(h.minDeg, MIN_LEN, MIN_R));
-  if (SHOW_SECOND_HAND) r = unite(r, handRect(h.secDeg, SEC_LEN, 4));
+  if (SHOW_SECOND_HAND) {
+    // Sekundenzeiger hat einen laengeren Schwanz (26 px) mit Gegengewicht
+    float tx, ty, bx, by;
+    handTip(h.secDeg, SEC_LEN, tx, ty);
+    handTip(h.secDeg + 180, 26, bx, by);
+    Rect s{(int16_t)floorf(fminf(tx, bx) - 6), (int16_t)floorf(fminf(ty, by) - 6),
+           (int16_t)ceilf(fmaxf(tx, bx) + 6), (int16_t)ceilf(fmaxf(ty, by) + 6)};
+    r = unite(r, s);
+  }
   Rect hub{DIAL_CX - 12, DIAL_CY - 12, DIAL_CX + 12, DIAL_CY + 12};
   return unite(r, hub);
 }
@@ -237,11 +255,12 @@ static void startScream(uint32_t now, uint32_t seconds) {
 
 static void updateTime(uint32_t now) {
   struct tm t;
-  if (!getLocalTime(&t, 0) || t.tm_year < (2024 - 1900)) {
-    timeValid = false;
-    // Ohne Zeit: Zeiger auf 12, Augen suchen
-    handsNow = {0, 0, SHOW_SECOND_HAND ? (float)((now / 1000) % 60) * 6.f : 0.f};
-    return;
+  if (!readLocalTime(t)) {
+    if (!timeValid) {
+      // Noch nie eine Uhrzeit gehabt: Zeiger auf 12, Augen suchen
+      handsNow = {0, 0, SHOW_SECOND_HAND ? (float)((now / 1000) % 60) * 6.f : 0.f};
+    }
+    return;  // sonst letzte Zeigerstellung behalten (kein Zurueckspringen)
   }
   timeValid = true;
   HandState h;
