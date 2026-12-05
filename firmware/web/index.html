@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Der seltsame Wecker</title>
+<style>
+:root{--bg:#f4f4f6;--card:#fff;--fg:#1d1d22;--muted:#6b6e78;--line:#dcdde3;--acc:#cd1c22;--acc2:#a3161b;--ok:#1f8a4c;--warn:#b26b00;--in:#f0f1f4}
+@media (prefers-color-scheme:dark){:root{--bg:#141519;--card:#1e2026;--fg:#ececec;--muted:#9a9ca6;--line:#30323a;--in:#2a2c33;--ok:#4cc27e;--warn:#e0a040}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:#111216;color:#fff;padding:14px 16px 0}
+header h1{margin:0;font-size:18px;font-weight:650;display:flex;align-items:center;gap:10px}
+header h1 .dot{width:12px;height:12px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px rgba(205,28,34,.25)}
+nav{display:flex;gap:4px;margin-top:12px;overflow-x:auto}
+nav button{background:none;border:0;color:#bbb;padding:10px 14px;font:inherit;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
+nav button.on{color:#fff;border-bottom-color:var(--acc)}
+main{max-width:760px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.card h2{margin:0 0 12px;font-size:16px}
+.clock{font-size:52px;font-weight:700;letter-spacing:1px;font-variant-numeric:tabular-nums;line-height:1.1}
+.date{color:var(--muted)}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.pill{font-size:13px;padding:3px 10px;border-radius:99px;background:var(--in);color:var(--muted)}
+.pill.ok{color:var(--ok)}.pill.warn{color:var(--warn)}.pill.red{color:#fff;background:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kv .k{font-size:12px;color:var(--muted)}.kv .v{font-weight:600;word-break:break-all}
+label.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+label.row:first-of-type{border-top:0}
+label.row>span{flex:1}
+small,.hint{color:var(--muted);font-size:13px}
+input,select{font:inherit;color:var(--fg);background:var(--in);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+input[type=number]{width:84px}input[type=time]{width:110px}
+input[type=range]{width:160px;padding:0;accent-color:var(--acc)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+button.b{font:inherit;border:0;border-radius:7px;padding:9px 16px;cursor:pointer;background:var(--in);color:var(--fg)}
+button.b.p{background:var(--acc);color:#fff}button.b.p:hover{background:var(--acc2)}
+button.b:disabled{opacity:.5;cursor:default}
+.btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.alarm{display:grid;grid-template-columns:auto auto 1fr auto auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.alarm:first-child{border-top:0}
+.days{display:flex;gap:3px;flex-wrap:wrap}
+.days button{font:inherit;font-size:12px;width:30px;height:28px;border-radius:5px;border:1px solid var(--line);background:var(--in);color:var(--muted);cursor:pointer;padding:0}
+.days button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+label.row>select,label.row>input:not([type=checkbox]){min-width:0;max-width:62%}
+@media (max-width:560px){.alarm{grid-template-columns:auto auto 1fr auto}.alarm>span{justify-self:end}.alarm .days{grid-column:1/-1;order:5}.clock{font-size:42px}label.row{flex-wrap:wrap}}
+.adv{display:none}body.showadv .adv{display:block}
+.savebar{position:sticky;bottom:0;background:var(--bg);padding:10px 0;display:flex;gap:10px;align-items:center;border-top:1px solid var(--line)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw}
+.toast.show{opacity:1}
+.bar{height:10px;background:var(--in);border-radius:99px;overflow:hidden}.bar>div{height:100%;width:0;background:var(--acc);transition:width .2s}
+.tab{display:none}.tab.on{display:block}
+.help h3{font-size:15px;margin:18px 0 6px}.help p,.help li{color:var(--fg)}.help code{background:var(--in);padding:1px 5px;border-radius:4px}
+a{color:var(--acc)}
+code{word-break:break-all}input[type=file]{max-width:100%}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="dot"></span>Der seltsame Wecker</h1>
+  <nav>
+    <button data-tab="home" class="on">Übersicht</button>
+    <button data-tab="set">Einstellungen</button>
+    <button data-tab="upd">Update</button>
+    <button data-tab="help">Anleitung</button>
+  </nav>
+</header>
+<main>
+
+<!-- ============================ Übersicht -->
+<section class="tab on" id="tab-home">
+  <div class="card">
+    <div class="clock" id="clk">--:--:--</div>
+    <div class="date" id="date">&nbsp;</div>
+    <div class="pills" id="pills"></div>
+    <div class="hint" id="next"></div>
+  </div>
+  <div class="card">
+    <h2>Testen</h2>
+    <div class="btns">
+      <button class="b p" id="btnScream">Jetzt schreien lassen</button>
+      <label>für <input type="number" id="screamSec" value="5" min="1" max="600"> s</label>
+      <button class="b" id="btnStop">Stopp</button>
+    </div>
+    <p class="hint" id="timeHint" style="display:none">Der Wecker hat noch keine Uhrzeit aus dem Internet.
+      <button class="b" id="btnSetTime">Uhrzeit von diesem Gerät übernehmen</button></p>
+  </div>
+  <div class="card">
+    <h2>Gerät</h2>
+    <div class="grid" id="info"></div>
+  </div>
+</section>
+
+<!-- ============================ Einstellungen -->
+<section class="tab" id="tab-set">
+  <div class="card">
+    <label class="row"><span><b>Erweiterte Einstellungen anzeigen</b><br><small>Darstellung, Netzwerk, Ton-Hardware und System</small></span>
+      <input type="checkbox" id="advToggle"></label>
+  </div>
+
+  <div class="card">
+    <h2>Zeitzone</h2>
+    <label class="row"><span>Zeitzone</span><select id="tzSel"></select></label>
+    <label class="row" id="tzCustomRow" style="display:none"><span>POSIX-Zeitzone<br><small>z.B. CET-1CEST,M3.5.0,M10.5.0/3</small></span>
+      <input id="tzCustom" size="28"></label>
+    <div class="btns"><button class="b" id="btnTzDetect">Zeitzone dieses Geräts übernehmen</button></div>
+  </div>
+
+  <div class="card">
+    <h2>Weckzeiten (schreien)</h2>
+    <div id="alarms"></div>
+    <div class="btns" style="margin-top:8px"><button class="b" id="btnAddAlarm">+ Weckzeit</button><small id="alarmCount"></small></div>
+    <label class="row" style="margin-top:8px"><span>Kurzer Schrei zu jeder vollen Stunde<br><small>nicht während der Schlafenszeit</small></span>
+      <input type="checkbox" id="hourlyEnabled"></label>
+    <label class="row"><span>Dauer Stundenschrei</span><span><input type="number" id="hourlyDuration" min="1" max="60"> s</span></label>
+  </div>
+
+  <div class="card">
+    <h2>Schlafenszeit</h2>
+    <label class="row"><span>Schlafenszeit aktiv<br><small>gedimmt, Augen fast zu, ruhiger Mund</small></span><input type="checkbox" id="nightEnabled"></label>
+    <label class="row"><span>Schlafen ab</span><input type="time" id="nightFrom"></label>
+    <label class="row"><span>Aufwachen um</span><input type="time" id="nightTo"></label>
+    <label class="row"><span>Helligkeit nachts</span><span><input type="range" id="brightnessNight" min="0" max="255"> <small id="bnV"></small></span></label>
+  </div>
+
+  <div class="card">
+    <h2>Anzeige und Ton</h2>
+    <label class="row"><span>Helligkeit tagsüber</span><span><input type="range" id="brightnessDay" min="5" max="255"> <small id="bdV"></small></span></label>
+    <label class="row"><span>Roter Sekundenzeiger</span><input type="checkbox" id="showSecondHand"></label>
+    <label class="row"><span>Lautstärke<br><small>nur mit Lautsprecher (MAX98357A)</small></span><span><input type="range" id="volume" min="0" max="100"> <small id="volV"></small></span></label>
+  </div>
+
+  <div class="card adv">
+    <h2>Darstellung (erweitert)</h2>
+    <label class="row"><span>Bild drehen<br><small>falls die „12“ nicht oben ist</small></span>
+      <select id="rotation"><option value="0">0°</option><option value="1">90°</option><option value="2">180°</option><option value="3">270°</option></select></label>
+    <label class="row"><span>Bilder pro Sekunde (max.)</span><input type="number" id="maxFps" min="5" max="60"></label>
+    <label class="row"><span>Display-Takt (SPI)<br><small>bei Bildfehlern senken · wirkt nach Neustart</small></span>
+      <select id="spiHz"><option value="20000000">20 MHz</option><option value="26666667">26,7 MHz</option><option value="40000000">40 MHz</option><option value="80000000">80 MHz</option></select></label>
+  </div>
+
+  <div class="card adv">
+    <h2>Ton-Hardware (erweitert)</h2>
+    <label class="row"><span>Tonausgabe<br><small>wirkt nach Neustart</small></span>
+      <select id="soundMode"><option value="0">kein Ton</option><option value="1">Piezo-Summer (GPIO 10)</option><option value="2">Lautsprecher über MAX98357A (I2S)</option></select></label>
+  </div>
+
+  <div class="card adv">
+    <h2>Netzwerk (erweitert)</h2>
+    <label class="row"><span>Gerätename<br><small>Adresse: http://<b id="hostPrev"></b>.local · wirkt nach Neustart</small></span><input id="hostname" maxlength="31"></label>
+    <label class="row"><span>Zeitserver 1</span><input id="ntp1" maxlength="47"></label>
+    <label class="row"><span>Zeitserver 2</span><input id="ntp2" maxlength="47"></label>
+    <label class="row"><span>Passwort für das Webinterface<br><small id="pwState"></small></span>
+      <span><input type="password" id="webPassword" maxlength="31" placeholder="unverändert" autocomplete="new-password"><br>
+      <label class="hint"><input type="checkbox" id="pwClear" style="width:auto;height:auto"> Passwort entfernen</label></span></label>
+  </div>
+
+  <div class="card adv">
+    <h2>System (erweitert)</h2>
+    <div class="btns">
+      <button class="b" id="btnRestart">Neu starten</button>
+      <button class="b" id="btnWifiReset">WLAN vergessen</button>
+      <button class="b" id="btnFactory">Werkseinstellungen</button>
+    </div>
+    <p class="hint">„WLAN vergessen“ startet neu und öffnet wieder den Hotspot „Seltsamer-Wecker“ zur Einrichtung.</p>
+  </div>
+
+  <div class="savebar"><button class="b p" id="btnSave">Speichern</button><small id="dirty"></small></div>
+</section>
+
+<!-- ============================ Update -->
+<section class="tab" id="tab-upd">
+  <div class="card">
+    <h2>Firmware aktualisieren</h2>
+    <p>Installiert: <b id="fwv">–</b></p>
+    <p class="hint">Neue Firmware als Datei <code>firmware.bin</code> auswählen und hochladen. Der Wecker startet danach
+      von selbst neu, alle Einstellungen bleiben erhalten. Während des Updates nicht den Strom trennen.</p>
+    <div class="btns"><input type="file" id="fwFile" accept=".bin"><button class="b p" id="btnUpload" disabled>Hochladen</button></div>
+    <div class="bar" style="margin-top:14px"><div id="upBar"></div></div>
+    <p class="hint" id="upMsg"></p>
+  </div>
+  <div class="card">
+    <h2>Woher bekomme ich die firmware.bin?</h2>
+    <ol class="hint">
+      <li>Im Projektordner <code>firmware/</code> bauen: <code>pio run</code></li>
+      <li>Die Datei liegt dann unter <code>firmware/.pio/build/esp32c3_supermini/firmware.bin</code></li>
+      <li>Oder direkt aus PlatformIO übers Netz: <code>pio run -e ota -t upload</code></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============================ Anleitung -->
+<section class="tab help" id="tab-help">
+  <div class="card">
+    <h2>Anleitung</h2>
+    <h3>Erreichbarkeit</h3>
+    <p>Der Wecker ist im WLAN unter <a href="#" id="selfLink">http://seltsamer-wecker.local</a> erreichbar. Klappt das
+      nicht (manche Android-Geräte können kein <code>.local</code>), die IP-Adresse aus der Übersicht verwenden.</p>
+    <h3>Zeitzone</h3>
+    <p>Bestimmt Uhrzeit und Sommerzeit. „Zeitzone dieses Geräts übernehmen“ nimmt die Zeitzone von Handy oder PC.
+      Nicht aufgeführte Zonen trägst du unter „Eigene“ im POSIX-Format ein.</p>
+    <h3>Weckzeiten</h3>
+    <p>Bis zu 8 Weckzeiten, jede mit eigenen Wochentagen und Schreidauer. Zur Weckzeit reißt der Wecker den Mund auf,
+      wackelt und schreit, auch während der Schlafenszeit. Über die Übersicht kannst du ihn jederzeit stoppen.</p>
+    <h3>Stundenschrei</h3>
+    <p>Ein kurzer Schrei zu jeder vollen Stunde. In der Schlafenszeit bleibt er still.</p>
+    <h3>Schlafenszeit</h3>
+    <p>Zwischen „Schlafen ab“ und „Aufwachen um“ wird das Display gedimmt, die Augen sind fast geschlossen und der Mund
+      bewegt sich kaum. Über Mitternacht (z.B. 22:00 bis 07:00) funktioniert ganz normal.</p>
+    <h3>Testen</h3>
+    <p>„Jetzt schreien lassen“ in der Übersicht löst den Schrei sofort für die eingestellte Dauer aus. So prüfst du
+      Animation und Ton.</p>
+    <h3>Erweiterte Einstellungen</h3>
+    <ul>
+      <li><b>Bild drehen</b>: wenn das Display verdreht eingebaut ist.</li>
+      <li><b>Display-Takt</b>: bei Flimmern oder Pixelfehlern auf 20 MHz stellen.</li>
+      <li><b>Tonausgabe</b>: passend zur eingebauten Hardware (Piezo oder Lautsprecher).</li>
+      <li><b>Gerätename</b>: ändert die Adresse <code>http://name.local</code>.</li>
+      <li><b>Passwort</b>: schützt Webinterface und Update (Benutzername: <code>admin</code>).</li>
+    </ul>
+    <p>Einstellungen mit dem Hinweis „wirkt nach Neustart“ fragen nach dem Speichern, ob neu gestartet werden soll.</p>
+    <h3>Update</h3>
+    <p>Unter „Update“ eine neue <code>firmware.bin</code> hochladen. Der Wecker zeigt den Fortschritt auf dem Display und
+      startet danach neu. Einstellungen und WLAN bleiben erhalten.</p>
+    <h3>WLAN wechseln</h3>
+    <p>Erweitert → System → „WLAN vergessen“. Danach mit dem Hotspot <b>Seltsamer-Wecker</b> verbinden und das neue WLAN
+      wählen (Seite öffnet sich von selbst, sonst <code>192.168.4.1</code>).</p>
+    <h3>Probleme</h3>
+    <ul>
+      <li>Zeiger stehen auf 12: keine Uhrzeit. Internet prüfen oder in der Übersicht die Uhrzeit vom Gerät übernehmen.</li>
+      <li>Kein Ton: Tonausgabe unter „Erweitert“ prüfen, danach neu starten.</li>
+      <li>Passwort vergessen: Werkseinstellungen sind dann nur per USB-Neuinstallation möglich (siehe Projekt-Anleitung).</li>
+    </ul>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const TZ = [
+  ["Europe/Berlin","CET-1CEST,M3.5.0,M10.5.0/3","Deutschland, Österreich, Schweiz, Mitteleuropa"],
+  ["Europe/London","GMT0BST,M3.5.0/1,M10.5.0","Großbritannien, Irland"],
+  ["Europe/Lisbon","WET0WEST,M3.5.0/1,M10.5.0","Portugal"],
+  ["Europe/Helsinki","EET-2EEST,M3.5.0/3,M10.5.0/4","Finnland, Griechenland, Osteuropa"],
+  ["Europe/Istanbul","<+03>-3","Türkei"],
+  ["Europe/Moscow","MSK-3","Moskau"],
+  ["Asia/Dubai","<+04>-4","Dubai"],
+  ["Asia/Kolkata","IST-5:30","Indien"],
+  ["Asia/Shanghai","CST-8","China"],
+  ["Asia/Tokyo","JST-9","Japan"],
+  ["Australia/Sydney","AEST-10AEDT,M10.1.0,M4.1.0/3","Sydney"],
+  ["America/New_York","EST5EDT,M3.2.0,M11.1.0","USA Ostküste"],
+  ["America/Chicago","CST6CDT,M3.2.0,M11.1.0","USA Mitte"],
+  ["America/Denver","MST7MDT,M3.2.0,M11.1.0","USA Rocky Mountains"],
+  ["America/Los_Angeles","PST8PDT,M3.2.0,M11.1.0","USA Westküste"],
+  ["UTC","UTC0","UTC"],
+];
+const DAYS = ["Mo","Di","Mi","Do","Fr","Sa","So"];
+let cfg = null, status = null, dirty = false, clockBase = null;
+
+function toast(msg, ms = 2600) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), ms); }
+async function api(path, opt = {}) {
+  const r = await fetch(path, opt);
+  if (r.status === 401) { toast("Passwort erforderlich"); throw new Error("401"); }
+  if (!r.ok) throw new Error(await r.text() || r.statusText);
+  const ct = r.headers.get("content-type") || "";
+  return ct.includes("json") ? r.json() : r.text();
+}
+const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+
+// ---------- Tabs / Erweitert
+function showTab(name) {
+  const b = document.querySelector(`nav button[data-tab="${name}"]`); if (!b) return;
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id === "tab-" + name));
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { showTab(b.dataset.tab); history.replaceState(null, "", "#" + b.dataset.tab); });
+showTab(location.hash.slice(1) || "home");  // Direktlink, z.B. http://seltsamer-wecker.local/#set
+try { $("#advToggle").checked = localStorage.getItem("adv") === "1"; } catch (e) {}
+document.body.classList.toggle("showadv", $("#advToggle").checked);
+$("#advToggle").onchange = e => { document.body.classList.toggle("showadv", e.target.checked); try { localStorage.setItem("adv", e.target.checked ? "1" : "0"); } catch (x) {} };
+
+// ---------- Status
+function fmtUptime(s) { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + " d " : "") + h + " h " + m + " min"; }
+function renderStatus() {
+  const s = status; if (!s) return;
+  const pills = [];
+  pills.push(s.timeValid ? `<span class="pill ok">Uhrzeit synchron</span>` : `<span class="pill warn">keine Uhrzeit</span>`);
+  if (s.screaming) pills.push(`<span class="pill red">schreit gerade</span>`);
+  if (s.night) pills.push(`<span class="pill">Schlafenszeit</span>`);
+  pills.push(`<span class="pill">${["kein Ton","Piezo","Lautsprecher"][s.soundMode] || ""}</span>`);
+  $("#pills").innerHTML = pills.join("");
+  $("#next").textContent = s.nextAlarm ? "Nächster Weckruf: " + s.nextAlarm : "Kein Weckruf geplant";
+  $("#timeHint").style.display = s.timeValid ? "none" : "block";
+  const rssi = s.rssi ? `${s.rssi} dBm (${s.rssi > -60 ? "gut" : s.rssi > -72 ? "mittel" : "schwach"})` : "–";
+  const items = [["IP-Adresse", s.ip], ["Adresse", `<a href="http://${s.hostname}.local">${s.hostname}.local</a>`], ["WLAN", (s.ssid || "") + "<br><small>" + rssi + "</small>"],
+    ["Laufzeit", fmtUptime(s.uptime)], ["Freier Speicher", Math.round(s.heap / 1024) + " KB"], ["Firmware", s.version + "<br><small>" + s.build + "</small>"]];
+  $("#info").innerHTML = items.map(([k, v]) => `<div class="kv"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
+  $("#fwv").textContent = s.version + " (" + s.build + ")";
+  $("#selfLink").href = "http://" + s.hostname + ".local"; $("#selfLink").textContent = "http://" + s.hostname + ".local";
+  // Ortszeit des Weckers als Felder [J,M,T,h,m,s] -> als UTC-Zeitstempel weiterzaehlen
+  const L = s.local || [1970, 1, 1, 0, 0, 0];
+  clockBase = { ms: Date.UTC(L[0], L[1] - 1, L[2], L[3], L[4], L[5]), at: Date.now(), valid: s.timeValid };
+}
+function tickClock() {
+  if (!clockBase) return;
+  if (!clockBase.valid) { $("#clk").textContent = "--:--:--"; $("#date").textContent = "Uhrzeit wird gesucht …"; return; }
+  const ms = clockBase.ms + (Date.now() - clockBase.at);
+  const d = new Date(ms);
+  const p = n => String(n).padStart(2, "0");
+  $("#clk").textContent = `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
+  $("#date").textContent = d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+async function loadStatus() { try { status = await api("/api/status"); renderStatus(); } catch (e) {} }
+
+$("#btnScream").onclick = async () => { const s = +$("#screamSec").value || 5; await post("/api/scream", { seconds: s }); toast("AAAAHHH! " + s + " s"); loadStatus(); };
+$("#btnStop").onclick = async () => { await post("/api/stop"); toast("Ruhe."); loadStatus(); };
+$("#btnSetTime").onclick = async () => { await post("/api/time", { epoch: Math.floor(Date.now() / 1000) }); toast("Uhrzeit übernommen"); loadStatus(); };
+
+// ---------- Einstellungen
+function tzFill() {
+  const sel = $("#tzSel");
+  sel.innerHTML = TZ.map(([id, , label]) => `<option value="${id}">${label} (${id})</option>`).join("") + `<option value="custom">Eigene …</option>`;
+}
+function tzShowCustom() { $("#tzCustomRow").style.display = $("#tzSel").value === "custom" ? "flex" : "none"; }
+$("#tzSel").onchange = () => { tzShowCustom(); markDirty(); };
+$("#btnTzDetect").onclick = () => {
+  const id = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const hit = TZ.find(z => z[0] === id);
+  if (hit) { $("#tzSel").value = hit[0]; toast("Zeitzone: " + hit[2]); }
+  else { $("#tzSel").value = "custom"; toast("Zeitzone " + id + " bitte als POSIX-Wert eintragen"); }
+  tzShowCustom(); markDirty();
+};
+
+function alarmRow(a, i) {
+  const div = document.createElement("div");
+  div.className = "alarm";
+  div.innerHTML = `<input type="checkbox" ${a.enabled ? "checked" : ""} title="aktiv">
+    <input type="time" value="${a.time}">
+    <div class="days">${DAYS.map((d, k) => `<button type="button" class="${a.days & (1 << k) ? "on" : ""}" data-k="${k}">${d}</button>`).join("")}</div>
+    <span><input type="number" min="1" max="600" value="${a.duration}" title="Dauer in Sekunden"> s</span>
+    <button class="b" title="löschen">✕</button>`;
+  const [en, tm] = div.querySelectorAll("input");
+  const dur = div.querySelectorAll("input")[2];
+  en.onchange = () => { a.enabled = en.checked; markDirty(); };
+  tm.onchange = () => { a.time = tm.value; markDirty(); };
+  dur.onchange = () => { a.duration = +dur.value; markDirty(); };
+  div.querySelectorAll(".days button").forEach(b => b.onclick = () => { a.days ^= 1 << +b.dataset.k; b.classList.toggle("on"); markDirty(); });
+  div.querySelector("button.b").onclick = () => { cfg.alarms.splice(i, 1); renderAlarms(); markDirty(); };
+  return div;
+}
+function renderAlarms() {
+  const box = $("#alarms"); box.innerHTML = "";
+  if (!cfg.alarms.length) box.innerHTML = `<p class="hint">Keine Weckzeit eingestellt.</p>`;
+  cfg.alarms.forEach((a, i) => box.appendChild(alarmRow(a, i)));
+  $("#btnAddAlarm").disabled = cfg.alarms.length >= 8;
+  $("#alarmCount").textContent = cfg.alarms.length + " von 8";
+}
+$("#btnAddAlarm").onclick = () => { cfg.alarms.push({ enabled: true, time: "07:00", days: 0x1F, duration: 30 }); renderAlarms(); markDirty(); };
+
+const FIELDS = { checkbox: ["hourlyEnabled", "nightEnabled", "showSecondHand"], value: ["hourlyDuration", "nightFrom", "nightTo", "brightnessNight", "brightnessDay", "volume", "rotation", "maxFps", "spiHz", "soundMode", "hostname", "ntp1", "ntp2"] };
+function fillForm() {
+  FIELDS.checkbox.forEach(k => $("#" + k).checked = !!cfg[k]);
+  FIELDS.value.forEach(k => $("#" + k).value = cfg[k]);
+  const z = TZ.find(t => t[0] === cfg.tzLabel && t[1] === cfg.timezone) || TZ.find(t => t[1] === cfg.timezone);
+  $("#tzSel").value = z ? z[0] : "custom"; $("#tzCustom").value = cfg.timezone; tzShowCustom();
+  $("#pwState").textContent = cfg.hasPassword ? "Passwort ist gesetzt" : "kein Passwort gesetzt";
+  $("#webPassword").value = ""; $("#pwClear").checked = false;
+  renderAlarms(); updateLabels(); dirty = false; $("#dirty").textContent = "";
+}
+function updateLabels() { $("#bnV").textContent = $("#brightnessNight").value; $("#bdV").textContent = $("#brightnessDay").value; $("#volV").textContent = $("#volume").value + " %"; $("#hostPrev").textContent = $("#hostname").value || "seltsamer-wecker"; }
+function markDirty() { dirty = true; $("#dirty").textContent = "Ungespeicherte Änderungen"; updateLabels(); }
+document.querySelectorAll("#tab-set input, #tab-set select").forEach(el => { if (el.id !== "advToggle") { el.addEventListener("input", markDirty); el.addEventListener("change", markDirty); } });
+
+function collect() {
+  const o = {};
+  FIELDS.checkbox.forEach(k => o[k] = $("#" + k).checked);
+  FIELDS.value.forEach(k => { const el = $("#" + k); o[k] = (el.type === "number" || el.type === "range" || el.tagName === "SELECT") && !isNaN(+el.value) ? +el.value : el.value; });
+  const tz = $("#tzSel").value;
+  if (tz === "custom") { o.timezone = $("#tzCustom").value.trim(); o.tzLabel = "custom"; }
+  else { const z = TZ.find(t => t[0] === tz); o.timezone = z[1]; o.tzLabel = z[0]; }
+  o.alarms = cfg.alarms.map(a => ({ enabled: a.enabled, time: a.time, days: a.days, duration: a.duration }));
+  if ($("#pwClear").checked) o.webPassword = ""; else if ($("#webPassword").value) o.webPassword = $("#webPassword").value;
+  return o;
+}
+$("#btnSave").onclick = async () => {
+  const body = collect();
+  if (!body.timezone) { toast("Bitte eine Zeitzone eintragen"); return; }
+  if (cfg.alarms.some(a => !a.days)) { toast("Jede Weckzeit braucht mindestens einen Wochentag"); return; }
+  try {
+    const r = await post("/api/config", body);
+    cfg = r.config; fillForm(); toast("Gespeichert");
+    if (r.restart && confirm("Einige Änderungen wirken erst nach einem Neustart. Jetzt neu starten?")) restart();
+  } catch (e) { toast("Fehler beim Speichern: " + e.message); }
+};
+async function restart() { await post("/api/restart"); toast("Startet neu … Seite lädt gleich neu", 8000); setTimeout(() => location.reload(), 8000); }
+$("#btnRestart").onclick = () => confirm("Wecker neu starten?") && restart();
+$("#btnWifiReset").onclick = async () => { if (!confirm("WLAN-Zugangsdaten löschen? Danach muss der Wecker über den Hotspot neu eingerichtet werden.")) return; await post("/api/wifireset"); toast("WLAN gelöscht, Hotspot „Seltsamer-Wecker“ öffnet gleich", 8000); };
+$("#btnFactory").onclick = async () => { if (!confirm("Alle Einstellungen auf Werkszustand zurücksetzen? (WLAN bleibt erhalten)")) return; await post("/api/factory"); toast("Zurückgesetzt, startet neu …", 8000); setTimeout(() => location.reload(), 8000); };
+
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// ---------- Update
+$("#fwFile").onchange = () => { $("#btnUpload").disabled = !$("#fwFile").files.length; };
+$("#btnUpload").onclick = () => {
+  const f = $("#fwFile").files[0]; if (!f) return;
+  if (!/\.bin$/i.test(f.name)) { toast("Bitte eine .bin-Datei wählen"); return; }
+  const fd = new FormData(); fd.append("firmware", f, f.name);
+  const x = new XMLHttpRequest();
+  x.open("POST", "/update?size=" + f.size);
+  x.upload.onprogress = e => { if (e.lengthComputable) { const p = Math.round(e.loaded / e.total * 100); $("#upBar").style.width = p + "%"; $("#upMsg").textContent = "Übertrage … " + p + " %"; } };
+  x.onload = () => {
+    if (x.status === 200) { $("#upBar").style.width = "100%"; $("#upMsg").textContent = "Update erfolgreich, der Wecker startet neu. Seite lädt in 15 s neu."; setTimeout(() => location.reload(), 15000); }
+    else { $("#upMsg").textContent = "Fehler: " + (x.responseText || x.status); $("#btnUpload").disabled = false; }
+  };
+  x.onerror = () => { $("#upMsg").textContent = "Verbindung unterbrochen"; $("#btnUpload").disabled = false; };
+  $("#btnUpload").disabled = true; $("#upMsg").textContent = "Starte …"; x.send(fd);
+};
+
+// ---------- Start
+tzFill();
+(async () => {
+  await loadStatus();
+  try { cfg = await api("/api/config"); fillForm(); } catch (e) { toast("Einstellungen konnten nicht geladen werden"); }
+  setInterval(loadStatus, 5000);
+  setInterval(tickClock, 250);
+})();
+</script>
+</body>
+</html>

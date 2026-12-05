@@ -3,10 +3,12 @@
 //  ESP32-C3 SuperMini + 2,1" Rund-Display GC9B72 (360x360, SPI)
 //
 //  - Uhrzeit per WLAN/NTP (WLAN-Einrichtung ueber Hotspot, WiFiManager)
+//  - Webinterface unter http://seltsamer-wecker.local: Einstellungen,
+//    Weckzeiten, Schlafenszeit, Test-Schrei, Firmware-Update, Anleitung
 //  - Animiertes Zifferblatt: Augen schauen umher und blinzeln,
 //    Mund geht auf und zu, Zahnraeder drehen sich
 //  - Weckzeit / volle Stunde: der Wecker "schreit" (Mund weit auf, Wackeln,
-//    optional Piezo-Summer)
+//    optional mit Ton)
 //
 //  Rendering: Das statische Zifferblatt liegt als Bild im Flash (dial_bg.h).
 //  Pro Frame werden nur die Bereiche neu berechnet, die sich bewegen
@@ -18,13 +20,17 @@
 #include <WiFi.h>
 #include <WiFiManager.h>
 #include <esp_random.h>
+#include <sys/time.h>
 #include <time.h>
 
+#include "app.h"
 #include "config.h"
 #include "dial_bg.h"
 #include "dial_layout.h"
 #include "render.h"
+#include "settings.h"
 #include "sound.h"
+#include "web.h"
 
 // ---------------------------------------------------------------- LEDC (PWM) - Core 2.x und 3.x
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
@@ -38,14 +44,14 @@
 
 // ---------------------------------------------------------------- Display
 static Arduino_DataBus *bus = new Arduino_ESP32SPI(TFT_DC, TFT_CS, TFT_SCLK, TFT_MOSI, GFX_NOT_DEFINED);
-static Arduino_GFX *gfx = new Arduino_GC9B72(bus, TFT_RST, TFT_ROTATION, false, DIAL_W, DIAL_H);
+static Arduino_GFX *gfx = nullptr;  // wird in setup() mit der gespeicherten Drehung angelegt
 
-static constexpr int BAND = 24;                    // Zeilen pro Streifen
-static uint16_t bandBuf[DIAL_W * BAND];            // ~17 KB
+static constexpr int BAND = 24;          // Zeilen pro Streifen
+static uint16_t bandBuf[DIAL_W * BAND];  // ~17 KB
 
 static WiFiManager wm;
 
-// ---------------------------------------------------------------- Animationszustand
+// ---------------------------------------------------------------- Zustand
 struct Rect {
   int16_t x0, y0, x1, y1;  // x1/y1 exklusiv
   bool empty() const { return x0 >= x1 || y0 >= y1; }
@@ -66,25 +72,30 @@ struct HandState {
 
 struct Anim {
   // Augen
-  float lookX = 0, lookY = 0;        // aktuell (-1..1)
-  float lookTX = 0, lookTY = 0;      // Ziel
+  float lookX = 0, lookY = 0;    // aktuell (-1..1)
+  float lookTX = 0, lookTY = 0;  // Ziel
   uint32_t nextLook = 0;
   uint32_t blinkStart = 0, nextBlink = 2000;
-  float blink = 0;                   // 0 = offen, 1 = zu
+  float blink = 0;  // 0 = offen, 1 = zu
   // Mund
-  float mouth = 0.3f;                // 0..1
+  float mouth = 0.3f;  // 0..1
   // Schrei
   bool screaming = false;
   uint32_t screamUntil = 0;
   float shakeX = 0, shakeY = 0;
   // Zahnraeder
   float gearAngle = 0;
-  // Nacht
+  // Schlafenszeit
   bool night = false;
 } anim;
 
 static HandState handsNow{0, 0, 0}, handsDrawn{-1, -1, -1};
-static bool timeValid = false;
+static bool timeValid = false;       // einmal gueltig -> bleibt gueltig (RTC laeuft weiter)
+static bool fullRedraw = true;       // naechster Frame zeichnet alles neu
+static bool updating = false;        // Firmware-Update laeuft: Animation pausiert
+static uint32_t restartAt = 0;       // geplanter Neustart (millis), 0 = keiner
+static uint8_t appliedRotation = 0;
+static uint8_t appliedSecondHand = 0;
 
 static inline float frand(float a, float b) { return a + (b - a) * (esp_random() / 4294967295.0f); }
 
@@ -119,7 +130,7 @@ static Rect handRect(float deg, float len, float r) {
 
 static Rect handsRect(const HandState &h) {
   Rect r = unite(handRect(h.hourDeg, HOUR_LEN, HOUR_R), handRect(h.minDeg, MIN_LEN, MIN_R));
-  if (SHOW_SECOND_HAND) {
+  if (settings.showSecondHand) {
     // Sekundenzeiger hat einen laengeren Schwanz (26 px) mit Gegengewicht
     float tx, ty, bx, by;
     handTip(h.secDeg, SEC_LEN, tx, ty);
@@ -206,7 +217,7 @@ static void drawScene(Canvas &c) {
 
   drawHand(c, handsNow.hourDeg, HOUR_LEN, HOUR_R, COL_WHITE);
   drawHand(c, handsNow.minDeg, MIN_LEN, MIN_R, COL_WHITE);
-  if (SHOW_SECOND_HAND) {
+  if (settings.showSecondHand) {
     float tx, ty, bx, by;
     handTip(handsNow.secDeg, SEC_LEN, tx, ty);
     handTip(handsNow.secDeg + 180, 26, bx, by);
@@ -246,11 +257,40 @@ static void setBrightness(uint8_t v) {
 #endif
 }
 
-// ---------------------------------------------------------------- Logik
+// ---------------------------------------------------------------- Zeitlogik
 static void startScream(uint32_t now, uint32_t seconds) {
   anim.screaming = true;
   anim.screamUntil = now + seconds * 1000UL;
   Serial.printf("AAAAHHH! (%lus)\n", (unsigned long)seconds);
+}
+
+static bool inNight(const struct tm &t) {
+  if (!settings.nightEnabled) return false;
+  int now = t.tm_hour * 60 + t.tm_min;
+  int from = settings.nightFromH * 60 + settings.nightFromM;
+  int to = settings.nightToH * 60 + settings.nightToM;
+  if (from == to) return false;
+  return from < to ? (now >= from && now < to) : (now >= from || now < to);  // ueber Mitternacht
+}
+
+static inline uint8_t dayBit(int tmWday) { return 1u << ((tmWday + 6) % 7); }  // Mo = Bit 0
+
+static void checkAlarms(const struct tm &t, uint32_t now) {
+  static int lastMinuteKey = -1;
+  int key = (t.tm_yday * 24 + t.tm_hour) * 60 + t.tm_min;
+  if (key == lastMinuteKey) return;
+  bool first = lastMinuteKey < 0;  // direkt nach dem Start nicht nachtraeglich ausloesen
+  lastMinuteKey = key;
+  if (first) return;
+
+  for (int i = 0; i < settings.alarmCount; i++) {
+    const AlarmEntry &a = settings.alarms[i];
+    if (a.enabled && a.hour == t.tm_hour && a.minute == t.tm_min && (a.days & dayBit(t.tm_wday))) {
+      startScream(now, a.duration);
+      return;
+    }
+  }
+  if (settings.hourlyEnabled && t.tm_min == 0 && !inNight(t)) startScream(now, settings.hourlyDuration);
 }
 
 static void updateTime(uint32_t now) {
@@ -258,7 +298,7 @@ static void updateTime(uint32_t now) {
   if (!readLocalTime(t)) {
     if (!timeValid) {
       // Noch nie eine Uhrzeit gehabt: Zeiger auf 12, Augen suchen
-      handsNow = {0, 0, SHOW_SECOND_HAND ? (float)((now / 1000) % 60) * 6.f : 0.f};
+      handsNow = {0, 0, settings.showSecondHand ? (float)((now / 1000) % 60) * 6.f : 0.f};
     }
     return;  // sonst letzte Zeigerstellung behalten (kein Zurueckspringen)
   }
@@ -266,24 +306,10 @@ static void updateTime(uint32_t now) {
   HandState h;
   h.minDeg = t.tm_min * 6.f;
   h.hourDeg = (t.tm_hour % 12) * 30.f + t.tm_min * 0.5f;
-  h.secDeg = SHOW_SECOND_HAND ? t.tm_sec * 6.f : 0.f;
+  h.secDeg = settings.showSecondHand ? t.tm_sec * 6.f : 0.f;
   handsNow = h;
-
-  anim.night = (NIGHT_FROM_HOUR > NIGHT_TO_HOUR)
-                   ? (t.tm_hour >= NIGHT_FROM_HOUR || t.tm_hour < NIGHT_TO_HOUR)
-                   : (t.tm_hour >= NIGHT_FROM_HOUR && t.tm_hour < NIGHT_TO_HOUR);
-
-  // Wecker / Stundenschrei, einmal pro Minute pruefen
-  static int lastMinuteChecked = -1;
-  int minuteKey = t.tm_hour * 60 + t.tm_min;
-  if (t.tm_sec < 2 && minuteKey != lastMinuteChecked) {
-    lastMinuteChecked = minuteKey;
-    if (ALARM_ENABLED && t.tm_hour == ALARM_HOUR && t.tm_min == ALARM_MINUTE) {
-      startScream(now, ALARM_DURATION_S);
-    } else if (HOURLY_SCREAM && t.tm_min == 0 && !anim.night) {
-      startScream(now, HOURLY_SCREAM_S);
-    }
-  }
+  anim.night = inNight(t);
+  checkAlarms(t, now);
 }
 
 static void updateAnim(uint32_t now, float dt) {
@@ -307,9 +333,7 @@ static void updateAnim(uint32_t now, float dt) {
   anim.lookY += (anim.lookTY - anim.lookY) * k;
 
   // Blinzeln
-  if (anim.blinkStart == 0 && (int32_t)(now - anim.nextBlink) >= 0) {
-    anim.blinkStart = now;
-  }
+  if (anim.blinkStart == 0 && (int32_t)(now - anim.nextBlink) >= 0) anim.blinkStart = now;
   if (anim.blinkStart) {
     const float dur = 220.f;
     float p = (now - anim.blinkStart) / dur;
@@ -346,19 +370,119 @@ static void updateAnim(uint32_t now, float dt) {
   if (anim.gearAngle > 2000.f * (float)M_PI) anim.gearAngle = 0;  // Genauigkeit erhalten
 }
 
+// ---------------------------------------------------------------- Schnittstelle fuer das Webinterface
+void appScream(uint16_t seconds) { startScream(millis(), seconds); }
+void appStopScream() { anim.screaming = false; }
+bool appIsScreaming() { return anim.screaming; }
+bool appIsNight() { return anim.night; }
+bool appTimeValid() { return timeValid; }
+bool appLocalTime(struct tm &out) { return readLocalTime(out); }
+
+void appSetTime(time_t epoch) {
+  struct timeval tv = {epoch, 0};
+  settimeofday(&tv, nullptr);
+  Serial.printf("Uhrzeit manuell gesetzt: %ld\n", (long)epoch);
+}
+
+void appApplySettings(bool timeChanged) {
+  if (timeChanged) configTzTime(settings.timezone, settings.ntp1, settings.ntp2);
+  if (settings.rotation != appliedRotation) {
+    gfx->setRotation(settings.rotation);
+    appliedRotation = settings.rotation;
+    fullRedraw = true;
+  }
+  if (settings.showSecondHand != appliedSecondHand) {
+    appliedSecondHand = settings.showSecondHand;
+    fullRedraw = true;
+  }
+  if (updating) {  // abgebrochenes Update: Zifferblatt wiederherstellen
+    updating = false;
+    fullRedraw = true;
+  }
+}
+
+bool appNextAlarm(char *buf, size_t len) {
+  struct tm t;
+  if (!readLocalTime(t)) return false;
+  static const char *DN[7] = {"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"};
+  int nowMin = t.tm_hour * 60 + t.tm_min;
+  int today = (t.tm_wday + 6) % 7;  // Mo = 0
+  int best = -1, bestDay = 0, bestIdx = -1;
+  for (int i = 0; i < settings.alarmCount; i++) {
+    const AlarmEntry &a = settings.alarms[i];
+    if (!a.enabled || !a.days) continue;
+    for (int d = 0; d <= 7; d++) {
+      int day = (today + d) % 7;
+      if (!(a.days & (1 << day))) continue;
+      int diff = d * 1440 + a.hour * 60 + a.minute - nowMin;
+      if (diff <= 0) continue;
+      if (best < 0 || diff < best) {
+        best = diff;
+        bestDay = day;
+        bestIdx = i;
+      }
+      break;
+    }
+  }
+  if (bestIdx < 0) return false;
+  const AlarmEntry &a = settings.alarms[bestIdx];
+  snprintf(buf, len, "%s %02u:%02u (in %d h %d min)", DN[bestDay], a.hour, a.minute, best / 60, best % 60);
+  return true;
+}
+
+void appWifiReset() {
+  wm.resetSettings();
+  appRequestRestart(300);
+}
+
+void appRequestRestart(uint32_t delayMs) { restartAt = millis() + delayMs + 1; }
+
+void appUpdateProgress(int percent) {
+  if (!updating) {
+    updating = true;
+    anim.screaming = false;
+    gfx->fillScreen(0x0000);
+    setBrightness(settings.brightnessDay);
+  }
+  static int lastShown = -2;
+  if (percent == lastShown) return;
+  lastShown = percent;
+  const int cx = DIAL_W / 2, cy = DIAL_H / 2, bw = 220, bh = 18;
+  gfx->setTextColor(COL_WHITE, 0x0000);
+  gfx->setTextSize(3);
+  gfx->setCursor(cx - 9 * 6 * 3 / 2, cy - 60);
+  gfx->print(percent < 0 ? " FEHLER! " : (percent >= 100 ? "  FERTIG " : " UPDATE  "));
+  gfx->drawRect(cx - bw / 2 - 2, cy - bh / 2 - 2, bw + 4, bh + 4, COL_WHITE);
+  int fill = percent < 0 ? 0 : bw * min(percent, 100) / 100;
+  gfx->fillRect(cx - bw / 2, cy - bh / 2, fill, bh, COL_RED);
+  gfx->fillRect(cx - bw / 2 + fill, cy - bh / 2, bw - fill, bh, 0x0000);
+  char p[8];
+  snprintf(p, sizeof(p), "%3d %%", max(percent, 0));
+  gfx->setTextSize(2);
+  gfx->setCursor(cx - 5 * 6, cy + 30);
+  gfx->print(p);
+}
+
 // ---------------------------------------------------------------- Setup / Loop
 void setup() {
   Serial.begin(115200);
   delay(200);
-  Serial.println("\nDer seltsame Wecker startet ...");
+  Serial.printf("\nDer seltsame Wecker %s startet ...\n", FW_VERSION);
+
+  settingsLoad();
+  setenv("TZ", settings.timezone, 1);
+  tzset();
 
 #if TFT_BL >= 0
   PWM_ATTACH(TFT_BL, PWM_CH_BL, 5000, 8);
   setBrightness(0);
 #endif
-  soundInit();
+  soundInit(settings.soundMode);
 
-  if (!gfx->begin(TFT_SPI_HZ)) Serial.println("Display-Init fehlgeschlagen!");
+  gfx = new Arduino_GC9B72(bus, TFT_RST, settings.rotation, false, DIAL_W, DIAL_H);
+  appliedRotation = settings.rotation;
+  appliedSecondHand = settings.showSecondHand;
+  if (!gfx->begin(settings.spiHz)) Serial.println("Display-Init fehlgeschlagen!");
   gfx->fillScreen(0x0000);
 
   // Erstes Vollbild, dann Licht an
@@ -366,11 +490,14 @@ void setup() {
   updateTime(millis());
   renderRegion({0, 0, DIAL_W, DIAL_H});
   handsDrawn = handsNow;
-  setBrightness(BRIGHTNESS_DAY);
+  fullRedraw = false;
+  setBrightness(settings.brightnessDay);
 
   // WLAN (nicht-blockierend: Animation laeuft weiter, waehrend das Portal offen ist)
+  WiFi.setHostname(settings.hostname);
   WiFi.mode(WIFI_STA);
   WiFi.setTxPower(WIFI_POWER_8_5dBm);  // SuperMini-Antenne mag keine volle Leistung
+  wm.setHostname(settings.hostname);
   wm.setConfigPortalBlocking(false);
   wm.setConfigPortalTimeout(0);
   wm.setTitle("Der seltsame Wecker");
@@ -379,17 +506,29 @@ void setup() {
   } else {
     Serial.printf("WLAN-Einrichtung: mit Hotspot '%s' verbinden, 192.168.4.1 oeffnen.\n", WIFI_AP_NAME);
   }
-  configTzTime(TIMEZONE, NTP_SERVER1, NTP_SERVER2);
+  configTzTime(settings.timezone, settings.ntp1, settings.ntp2);
 }
 
 void loop() {
   static uint32_t lastFrame = millis();
-  static uint8_t brightness = BRIGHTNESS_DAY;
-  const uint32_t frameMs = 1000 / MAX_FPS;
+  static uint8_t brightness = 255;
 
   wm.process();
+  // Webinterface starten, sobald das WLAN steht und das Einrichtungsportal zu ist
+  if (!webStarted() && WiFi.status() == WL_CONNECTED && !wm.getConfigPortalActive()) webBegin();
+  webLoop();
+
+  if (restartAt && (int32_t)(millis() - restartAt) >= 0) {
+    setBrightness(0);
+    ESP.restart();
+  }
+  if (updating) {  // waehrend des Updates keine Animation
+    delay(2);
+    return;
+  }
 
   uint32_t now = millis();
+  const uint32_t frameMs = 1000 / settings.maxFps;
   if (now - lastFrame < frameMs) {
     delay(1);
     return;
@@ -399,12 +538,19 @@ void loop() {
 
   updateTime(now);
   updateAnim(now, dt);
-  soundUpdate(now, anim.screaming);
+  soundUpdate(now, anim.screaming, settings.volume);
 
-  uint8_t wantBright = (anim.night && !anim.screaming) ? BRIGHTNESS_NIGHT : BRIGHTNESS_DAY;
+  uint8_t wantBright = (anim.night && !anim.screaming) ? settings.brightnessNight : settings.brightnessDay;
   if (wantBright != brightness) {
     brightness = wantBright;
     setBrightness(brightness);
+  }
+
+  if (fullRedraw) {
+    renderRegion({0, 0, DIAL_W, DIAL_H});
+    handsDrawn = handsNow;
+    fullRedraw = false;
+    return;
   }
 
   // ---- Nur bewegte Bereiche neu zeichnen

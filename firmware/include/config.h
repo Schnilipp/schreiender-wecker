@@ -1,7 +1,14 @@
 #pragma once
 // ============================================================================
 //  Konfiguration "Der seltsame Wecker"
+//
+//  Fest eingebaut sind hier nur die Verdrahtung und die Werkseinstellungen.
+//  Alles andere (Zeitzone, Weckzeiten, Schlafenszeit, Helligkeit, Ton, ...)
+//  wird im Webinterface eingestellt und im Flash (NVS) gespeichert:
+//      http://seltsamer-wecker.local
 // ============================================================================
+
+#define FW_VERSION "1.1.0"
 
 // ---------------------------------------------------------------- Verdrahtung
 // Display (GC9B72, 10-polig)  ->  ESP32-C3 SuperMini
@@ -15,44 +22,46 @@
 #define TFT_RST 3
 #define TFT_BL 1           // -1, wenn BL fest an 3V3 haengt (dann kein Dimmen)
 
-#define TFT_SPI_HZ 40000000  // bei Bildfehlern auf 20000000 reduzieren
-#define TFT_ROTATION 0       // 0..3, falls "12" nicht oben ist
-
-// ---------------------------------------------------------------- Ton (optional)
-// 0 = kein Ton (Standard)
-// 1 = passiver Piezo-Summer 12 mm:  BUZZER_PIN -> Piezo -> GND
-// 2 = Lautsprecher 28 mm ueber I2S-Verstaerker MAX98357A:
-//       MAX VIN -> 5V, GND -> GND, BCLK -> I2S_BCLK, LRC -> I2S_LRC, DIN -> I2S_DOUT,
-//       SD und GAIN frei lassen, Lautsprecher an die Schraubklemme (+/-)
-#ifndef SOUND_MODE
-#define SOUND_MODE 0
-#endif
+// Ton (optional):
+//   Piezo:      BUZZER_PIN -> Piezo -> GND
+//   MAX98357A:  VIN -> 5V, GND -> GND, BCLK -> I2S_BCLK, LRC -> I2S_LRC, DIN -> I2S_DOUT
 #define BUZZER_PIN 10
 #define I2S_BCLK 20
 #define I2S_LRC 21
 #define I2S_DOUT 10
-#define SOUND_VOLUME 60          // 0..100 (nur Modus 2)
 
-// ---------------------------------------------------------------- Zeit / WLAN
-// Beim ersten Start oeffnet der Wecker einen WLAN-Hotspot mit diesem Namen.
-// Handy verbinden -> Heim-WLAN auswaehlen -> fertig (wird gespeichert).
+// ---------------------------------------------------------------- WLAN-Einrichtung
+// Ohne gespeichertes WLAN oeffnet der Wecker einen Hotspot mit diesem Namen.
 #define WIFI_AP_NAME "Seltsamer-Wecker"
-#define NTP_SERVER1 "pool.ntp.org"
-#define NTP_SERVER2 "time.cloudflare.com"
-#define TIMEZONE "CET-1CEST,M3.5.0,M10.5.0/3"  // Deutschland (MEZ/MESZ)
 
-// ---------------------------------------------------------------- Anzeige
-#define SHOW_SECOND_HAND 0      // 1 = roter Sekundenzeiger (Original hat keinen)
-#define BRIGHTNESS_DAY 255      // 0..255
-#define BRIGHTNESS_NIGHT 40
-#define NIGHT_FROM_HOUR 22      // Nachtmodus: gedimmt, Augen meist zu
-#define NIGHT_TO_HOUR 7
-#define MAX_FPS 30
+// ---------------------------------------------------------------- Werkseinstellungen
+// Gelten beim allerersten Start und nach "Werkseinstellungen" im Webinterface.
+#define DEF_HOSTNAME "seltsamer-wecker"   // -> http://seltsamer-wecker.local
+#define DEF_TIMEZONE "CET-1CEST,M3.5.0,M10.5.0/3"  // Deutschland (MEZ/MESZ)
+#define DEF_NTP1 "pool.ntp.org"
+#define DEF_NTP2 "time.cloudflare.com"
 
-// ---------------------------------------------------------------- Wecker
-#define ALARM_ENABLED 1
-#define ALARM_HOUR 7
-#define ALARM_MINUTE 0
-#define ALARM_DURATION_S 30     // so lange "schreit" der Wecker
-#define HOURLY_SCREAM 1         // kurzer Schrei zur vollen Stunde (nicht nachts)
-#define HOURLY_SCREAM_S 3
+#define DEF_ALARM_HOUR 7
+#define DEF_ALARM_MINUTE 0
+#define DEF_ALARM_DURATION_S 30
+#define DEF_HOURLY_SCREAM 1          // kurzer Schrei zur vollen Stunde (nicht nachts)
+#define DEF_HOURLY_SCREAM_S 3
+
+#define DEF_NIGHT_ENABLED 1          // Schlafenszeit: gedimmt, Augen fast zu
+#define DEF_NIGHT_FROM_H 22
+#define DEF_NIGHT_FROM_M 0
+#define DEF_NIGHT_TO_H 7
+#define DEF_NIGHT_TO_M 0
+
+#define DEF_BRIGHTNESS_DAY 255       // 0..255
+#define DEF_BRIGHTNESS_NIGHT 40
+#define DEF_SHOW_SECOND_HAND 0       // das Original hat keinen Sekundenzeiger
+
+#ifndef DEF_SOUND_MODE
+#define DEF_SOUND_MODE 0             // 0 = aus, 1 = Piezo, 2 = MAX98357A + Lautsprecher
+#endif
+#define DEF_SOUND_VOLUME 60          // 0..100 (Lautsprecher)
+
+#define DEF_ROTATION 0               // 0..3, falls die "12" nicht oben ist
+#define DEF_SPI_HZ 40000000          // bei Bildfehlern 20000000
+#define DEF_MAX_FPS 30
