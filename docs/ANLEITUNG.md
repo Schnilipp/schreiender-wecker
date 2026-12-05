@@ -11,6 +11,8 @@ Firmware, Zifferblatt und Gehäuse funktionieren, damit du alles selbst anpassen
 4. [Gehäuse drucken](#4-gehäuse-drucken)
 5. [Verdrahtung](#5-verdrahtung)
 6. [Firmware flashen und einrichten](#6-firmware-flashen-und-einrichten)
+   * [Webinterface](#webinterface-httpseltsamer-weckerlocal)
+   * [Firmware-Update übers WLAN](#firmware-update-übers-wlan)
 7. [Zusammenbau](#7-zusammenbau)
 8. [Inbetriebnahme und Fehlersuche](#8-inbetriebnahme-und-fehlersuche)
 9. [So funktioniert die Firmware](#9-so-funktioniert-die-firmware)
@@ -24,7 +26,8 @@ Firmware, Zifferblatt und Gehäuse funktionieren, damit du alles selbst anpassen
 ```
  USB-C 5 V ──► ESP32-C3 SuperMini ──SPI──► Rund-Display GC9B72 (360×360)
                     │   ▲
-                    │   └── WLAN: Uhrzeit per NTP, Einrichtung per Hotspot
+                    │   └── WLAN: Uhrzeit per NTP, Einrichtung per Hotspot,
+                    │             Webinterface http://seltsamer-wecker.local
                     └──I2S──► MAX98357A ──► Lautsprecher 28 mm   (optional)
                     └──PWM──► Piezo-Summer                      (optional, alternativ)
 ```
@@ -32,6 +35,8 @@ Firmware, Zifferblatt und Gehäuse funktionieren, damit du alles selbst anpassen
 * Der **ESP32‑C3** holt die Uhrzeit aus dem Internet, berechnet die Animationen und zeichnet das Zifferblatt.
 * Das **Display** zeigt Zifferblatt, Zeiger, Augen, Mund und Zahnräder.
 * Zur Weckzeit **schreit** der Wecker. Mit Lautsprecher oder Summer ist das auch zu hören, ohne Ton nur zu sehen.
+* Alles Einstellbare (Zeitzone, Weckzeiten, Schlafenszeit, Helligkeit, Ton, Drehung, ...) erledigst du im
+  **Webinterface** im Browser, ebenso Test-Schrei und Firmware-Updates.
 * Strom kommt über ein normales USB‑C-Netzteil (5 V, mind. 1 A). Das Kabel läuft unsichtbar hinten aus dem Gehäuse,
   vorne rechts steckt eine Eurostecker-Attrappe wie auf dem Cover.
 
@@ -145,7 +150,8 @@ Wer unsicher ist, druckt zuerst nur den Frontring und testet, ob das Display pas
 > verschachtelten Ordnern scheitert PlatformIO beim Herunterladen der Bibliotheken an der 260-Zeichen-Grenze.
 
 1. Ordner [`firmware/`](../firmware/) in VS Code öffnen (PlatformIO erkennt das Projekt automatisch).
-2. Bei Bedarf [`include/config.h`](../firmware/include/config.h) anpassen (siehe unten).
+2. [`include/config.h`](../firmware/include/config.h) musst du nur anpassen, wenn du anders verdrahtest. Alle
+   anderen Einstellungen macht man später im Webinterface.
 3. ESP per USB‑C anschließen und **Upload** klicken, oder im Terminal:
 
    ```bash
@@ -153,6 +159,8 @@ Wer unsicher ist, druckt zuerst nur den Frontring und testet, ob das Display pas
    ```
 
 4. Startet der Upload nicht: **BOOT** gedrückt halten, **RESET** kurz drücken, BOOT loslassen, erneut hochladen.
+   Der erste Upload muss per USB erfolgen (er legt die Partitionen für spätere Updates übers WLAN an). Danach geht
+   es auch ohne Kabel, siehe [Firmware-Update übers WLAN](#firmware-update-übers-wlan).
 5. Ausgaben ansehen:
 
    ```bash
@@ -167,21 +175,74 @@ Wer unsicher ist, druckt zuerst nur den Frontring und testet, ob das Display pas
 3. „Configure WiFi“ wählen, Heim-WLAN und Passwort eingeben, speichern.
 4. Nach wenigen Sekunden springen die Zeiger auf die richtige Uhrzeit. Die WLAN-Daten bleiben gespeichert.
 
-**Wichtige Einstellungen in `config.h`**
+5. Danach ist der Wecker im WLAN unter **http://seltsamer-wecker.local** erreichbar (siehe nächster Abschnitt).
 
-| Einstellung | Bedeutung | Standard |
+### Webinterface (http://seltsamer-wecker.local)
+
+Sobald der Wecker im WLAN ist, öffnest du auf Handy, Tablet oder PC im selben Netz im Browser
+**http://seltsamer-wecker.local**. Manche Android-Geräte können keine `.local`-Adressen auflösen. Dann die
+IP-Adresse aus dem Router oder aus der seriellen Ausgabe (`pio device monitor`) verwenden.
+
+![Webinterface](webinterface.png)
+
+**Übersicht**
+
+* Uhrzeit, Datum und Status des Weckers (Uhrzeit synchron, Schlafenszeit, schreit gerade, Tonausgabe)
+* nächster geplanter Weckruf
+* **„Jetzt schreien lassen“** für eine wählbare Dauer, **„Stopp“** beendet jeden Schrei sofort
+* ohne Internet: „Uhrzeit von diesem Gerät übernehmen“ stellt die Uhr nach Handy oder PC
+* Geräteinfos: IP-Adresse, WLAN und Signalstärke, Laufzeit, freier Speicher, Firmware-Version
+
+**Einstellungen, Grundstufe** (immer sichtbar)
+
+| Einstellung | Bedeutung | Werkseinstellung |
 |---|---|---|
-| `SOUND_MODE` | 0 = kein Ton, 1 = Piezo, 2 = MAX98357A + Lautsprecher | 0 |
-| `SOUND_VOLUME` | Lautstärke 0–100 (Modus 2) | 60 |
-| `ALARM_ENABLED`, `ALARM_HOUR`, `ALARM_MINUTE` | Weckzeit | an, 07:00 |
-| `ALARM_DURATION_S` | so lange schreit er | 30 s |
-| `HOURLY_SCREAM`, `HOURLY_SCREAM_S` | kurzer Schrei zur vollen Stunde (nicht nachts) | an, 3 s |
-| `NIGHT_FROM_HOUR`, `NIGHT_TO_HOUR` | Nachtmodus: gedimmt, Augen fast zu | 22–7 Uhr |
-| `BRIGHTNESS_DAY`, `BRIGHTNESS_NIGHT` | Helligkeit 0–255 | 255 / 40 |
-| `SHOW_SECOND_HAND` | roter Sekundenzeiger | aus |
-| `TIMEZONE` | Zeitzone (POSIX-Format) | Deutschland |
-| `TFT_ROTATION` | Bild drehen, falls die „12“ nicht oben ist | 0 |
-| `TFT_SPI_HZ` | Display-Takt | 40 MHz |
+| Zeitzone | Auswahl aus gängigen Zonen, „Zeitzone dieses Geräts übernehmen“ oder eigener POSIX-Wert | Deutschland |
+| Weckzeiten | bis zu 8 Zeiten, je mit Wochentagen und Schreidauer | 07:00 Mo–Fr, 30 s |
+| Stundenschrei | kurzer Schrei zur vollen Stunde, nicht in der Schlafenszeit | an, 3 s |
+| Schlafenszeit | von/bis (auch über Mitternacht): gedimmt, Augen fast zu | 22:00–07:00 |
+| Helligkeit tagsüber / nachts | 0–255 | 255 / 40 |
+| Sekundenzeiger | roter Sekundenzeiger ein/aus | aus |
+| Lautstärke | 0–100 % (Lautsprecher) | 60 % |
+
+**Einstellungen, erweitert** (Häkchen „Erweiterte Einstellungen anzeigen“)
+
+| Einstellung | Bedeutung | Werkseinstellung |
+|---|---|---|
+| Bild drehen | 0°, 90°, 180°, 270°, falls die „12“ nicht oben ist | 0° |
+| Bilder pro Sekunde | Obergrenze der Animation | 30 |
+| Display-Takt (SPI) | bei Bildfehlern auf 20 MHz senken (wirkt nach Neustart) | 40 MHz |
+| Tonausgabe | kein Ton, Piezo oder Lautsprecher über MAX98357A (wirkt nach Neustart) | kein Ton |
+| Gerätename | ergibt die Adresse `http://<name>.local` (wirkt nach Neustart) | seltsamer-wecker |
+| Zeitserver 1/2 | NTP-Server | pool.ntp.org, time.cloudflare.com |
+| Passwort | schützt Webinterface und Updates, Benutzername `admin` | keins |
+| System | Neu starten, WLAN vergessen (öffnet wieder den Hotspot), Werkseinstellungen | |
+
+Gespeichert wird im Flash des ESP (NVS). Einstellungen und WLAN überstehen Stromausfall und Firmware-Updates.
+Änderungen gelten sofort. Nur die mit „wirkt nach Neustart“ markierten fragen nach dem Speichern, ob neu gestartet
+werden soll.
+
+Der Reiter **„Anleitung“** im Webinterface erklärt alle Punkte noch einmal direkt am Gerät.
+
+### Firmware-Update übers WLAN
+
+Variante A, im Browser:
+
+1. Firmware bauen: im Ordner `firmware/` `pio run` (oder in VS Code auf „Build“).
+2. Im Webinterface den Reiter **Update** öffnen und
+   `firmware/.pio/build/esp32c3_supermini/firmware.bin` auswählen.
+3. **Hochladen**: Das Display zeigt einen Fortschrittsbalken, danach startet der Wecker neu.
+
+Variante B, direkt aus PlatformIO:
+
+```bash
+pio run -e ota -t upload
+```
+
+Ist ein Passwort gesetzt, in `platformio.ini` bei `[env:ota]` die Zeile `upload_flags = --auth=<passwort>` ergänzen.
+
+Schlägt ein Update fehl (z. B. Verbindungsabbruch), läuft einfach die alte Firmware weiter. Der ESP32 schreibt
+neue Firmware immer in den zweiten Speicherbereich und schaltet erst um, wenn sie vollständig und gültig ist.
 
 ---
 
@@ -218,20 +279,23 @@ oder 10:30) ansetzen und den Ring vorsichtig heraushebeln. Die Nasen sind schrä
 | Problem | Ursache / Lösung |
 |---|---|
 | Display bleibt schwarz | BL-Leitung (GPIO 1) prüfen. Zum Test BL direkt an 3V3 legen. VCC muss 3V3 sein. |
-| Display weiß oder Rauschen | SCL/SDA vertauscht, oder Takt zu hoch: `TFT_SPI_HZ` auf `20000000` setzen. |
-| Bild gedreht oder gespiegelt | `TFT_ROTATION` auf 1, 2 oder 3 ändern. |
+| Display weiß oder Rauschen | SCL/SDA vertauscht, oder Takt zu hoch: Webinterface → erweitert → Display-Takt 20 MHz. |
+| Bild gedreht | Webinterface → erweitert → Bild drehen. |
 | Farben falsch (rot ↔ blau) | im Treiber `GC9B72_MADCTL_RGB` gegen `GC9B72_MADCTL_BGR` tauschen ([Arduino_GC9B72.cpp](../firmware/lib/Arduino_GC9B72/src/Arduino_GC9B72.cpp)). |
 | Zeiger bleiben auf 12 | kein WLAN: Hotspot „Seltsamer-Wecker“ einrichten (Abschnitt 6). Bei schwachem Empfang den Wecker näher an den Router stellen. |
-| Uhrzeit um 1 h falsch | `TIMEZONE` prüfen. |
-| Kein Ton | `SOUND_MODE` richtig gesetzt? Beim MAX98357A VIN an 5V (nicht 3V3) und Lautsprecher an der Klemme. |
-| Ton verzerrt oder zu laut | `SOUND_VOLUME` verringern. |
+| Uhrzeit um 1 h falsch | Zeitzone im Webinterface prüfen. |
+| Kein Ton | Webinterface → erweitert → Tonausgabe passend wählen und neu starten. Beim MAX98357A VIN an 5V (nicht 3V3), Lautsprecher an der Klemme. |
+| Ton verzerrt oder zu laut | Lautstärke im Webinterface verringern. |
+| `seltsamer-wecker.local` nicht erreichbar | Gleiches WLAN? Android: IP-Adresse statt `.local` nehmen. Gerätename geändert? Dann `http://<neuer-name>.local`. |
+| Passwort vergessen | Per USB neu flashen und dabei den Speicher löschen: `pio run -t erase` und danach `pio run -t upload` (WLAN muss neu eingerichtet werden). |
+| Update im Browser schlägt fehl | Richtige Datei (`firmware.bin`, nicht `bootloader.bin`)? Wurde einmal per USB mit der aktuellen `platformio.ini` geflasht (Partitionen)? |
 | Upload schlägt fehl | BOOT halten + RESET tippen, anderes USB-Kabel probieren (manche Kabel können nur laden). |
 | PlatformIO: „Could not install package“ / „Dateiname zu lang“ | Projekt in einen kürzeren Pfad verschieben (Windows-Grenze 260 Zeichen). |
 | Frontring rastet nicht ein | Kodierfeder bei 12 Uhr ausrichten. Kabel dürfen nicht unter dem Kragen eingeklemmt sein. |
 | Display wackelt | dickere Schaumpads verwenden. |
 
-**Schnelltest des Schreis:** Im [Simulator](simulator.html) „Schreien lassen“ klicken, um zu sehen und zu hören,
-wie er klingen soll. Auf dem Wecker die Weckzeit kurz auf die nächste Minute stellen und neu flashen.
+**Schnelltest des Schreis:** Im Webinterface in der Übersicht auf „Jetzt schreien lassen“ klicken. Wie er klingen
+soll, zeigt vorab auch der [Simulator](simulator.html) im Browser.
 
 ---
 
@@ -241,10 +305,15 @@ wie er klingen soll. Auf dem Wecker die Weckzeit kurz auf die nächste Minute st
 
 | Datei | Aufgabe |
 |---|---|
-| [`src/main.cpp`](../firmware/src/main.cpp) | Ablauf: WLAN, Uhrzeit, Animationslogik, Szene zeichnen |
+| [`src/main.cpp`](../firmware/src/main.cpp) | Ablauf: WLAN, Uhrzeit, Weckzeiten, Animationslogik, Szene zeichnen |
+| [`src/settings.cpp`](../firmware/src/settings.cpp) | Laufzeit-Einstellungen: Werkswerte, Laden/Speichern im NVS, JSON |
+| [`src/web.cpp`](../firmware/src/web.cpp) | Webserver, mDNS (`.local`), REST-API, Firmware-Upload, ArduinoOTA |
+| [`web/index.html`](../firmware/web/index.html) | die Webseite selbst (HTML/CSS/JS in einer Datei) |
+| [`scripts/embed_web.py`](../firmware/scripts/embed_web.py) | packt die Webseite beim Build gzip-komprimiert in `include/webpage.h` |
+| [`web/mock_server.py`](../firmware/web/mock_server.py) | Test-Server: Webinterface ohne Hardware ausprobieren |
 | [`src/render.cpp`](../firmware/src/render.cpp) | kleiner Software-Rasterizer mit Kantenglättung |
 | [`src/sound.cpp`](../firmware/src/sound.cpp) | Ton: Piezo per PWM oder synthetischer Schrei per I2S |
-| [`include/config.h`](../firmware/include/config.h) | alle Einstellungen |
+| [`include/config.h`](../firmware/include/config.h) | Verdrahtung und Werkseinstellungen |
 | [`include/dial_bg.h`](../firmware/include/dial_bg.h) | Zifferblatt-Bild (generiert, 360×360 RGB565) |
 | [`include/dial_layout.h`](../firmware/include/dial_layout.h) | Positionen von Augen, Mund, Zahnrädern (generiert) |
 | [`lib/Arduino_GC9B72/`](../firmware/lib/Arduino_GC9B72/) | Display-Treiber (MIT-Lizenz, MaliosDark) |
@@ -277,7 +346,30 @@ aus diesen Grundformen zusammen.
 * **Ohne Uhrzeit:** Die Augen pendeln suchend links und rechts.
 
 **Uhrzeit.** WiFiManager öffnet beim ersten Start den Hotspot und läuft nicht-blockierend, die Animation geht also
-weiter. Danach holt `configTzTime()` die Zeit per NTP und stellt automatisch auf Sommerzeit um.
+weiter. Danach holt `configTzTime()` die Zeit per NTP und stellt automatisch auf Sommerzeit um. Gelesen wird die
+Uhr mit `time()` und `localtime_r()`. Die bequemere Arduino-Funktion `getLocalTime(&t, 0)` meldet sporadisch „keine
+Zeit“, wenn `millis()` genau während ihres Aufrufs weiterzählt, und ließ die Zeiger kurz auf 12 springen. Hat der
+Wecker einmal eine gültige Zeit, läuft die interne Uhr weiter, auch wenn das WLAN später ausfällt.
+
+**Weckzeiten.** Einmal pro Minutenwechsel prüft `checkAlarms()` alle Weckzeiten (Uhrzeit + Wochentag) und den
+Stundenschrei. Direkt nach dem Start wird bewusst nichts nachträglich ausgelöst.
+
+**Webinterface.** Startet, sobald das WLAN verbunden und das Einrichtungsportal geschlossen ist. `web.cpp` meldet
+den Wecker per mDNS als `<gerätename>.local` an und liefert die gzip-komprimierte Seite aus (ca. 9 KB). Die Seite
+spricht über eine kleine JSON-API mit dem Wecker:
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/api/status` | Uhrzeit, Status, nächster Weckruf, Geräteinfos |
+| GET / POST | `/api/config` | Einstellungen lesen / ändern (nur geänderte Felder nötig) |
+| POST | `/api/scream` `{"seconds":5}` | Schrei auslösen |
+| POST | `/api/stop` | Schrei beenden |
+| POST | `/api/time` `{"epoch":…}` | Uhrzeit manuell setzen |
+| POST | `/api/restart`, `/api/factory`, `/api/wifireset` | Neustart, Werkseinstellungen, WLAN vergessen |
+| POST | `/update` (multipart) | Firmware-Upload |
+
+Ist ein Passwort gesetzt, verlangen alle Pfade HTTP-Basic-Auth (Benutzer `admin`). Weil der Webserver in der
+Hauptschleife läuft, gibt es keine Nebenläufigkeit zwischen Web-Anfragen und Animation.
 
 **Ton.** Im I2S-Modus berechnet `sound.cpp` den Schrei live mit 16 kHz: zwei leicht gegeneinander verstimmte
 Stimmen (Sägezahn und Rechteck), deren Tonhöhe zwischen ca. 550 und 1400 Hz heult, mit schnellem Vibrato, etwas
@@ -336,6 +428,15 @@ Firmware neu flashen. Positionen von Augen, Mund und Zahnrädern stehen oben im 
 Neue animierte Zahnräder dort eintragen, die Firmware übernimmt sie automatisch. Im Simulator steht die Liste
 noch einmal von Hand (`const GEARS` in [`simulator.html`](simulator.html)), dort mitziehen.
 
+**Webinterface ändern:** [`firmware/web/index.html`](../firmware/web/index.html) bearbeiten und mit dem
+Test-Server ausprobieren, er bildet die API des Weckers nach:
+
+```bash
+python firmware/web/mock_server.py
+```
+
+Dann `http://localhost:8080` öffnen. Beim nächsten `pio run` landet die Seite automatisch in der Firmware.
+
 **Simulator:** [`docs/simulator.html`](simulator.html) im Browser öffnen. Er nutzt dieselbe Animationslogik und
 dieselbe Ton-Formel wie die Firmware, sodass man Änderungen ohne Hardware ausprobieren kann.
 
@@ -349,6 +450,5 @@ python cad/stl_druckausrichtung.py <ordner_mit_fusion_stl>
 **Ideen für Erweiterungen**
 
 * Taster am freien GPIO 0, um den Schrei abzustellen oder die Weckzeit einzustellen
-* Weckzeit über eine kleine Webseite statt in `config.h` einstellen
 * Echte Audio-Datei (WAV im Flash) statt synthetischem Schrei
 * Helligkeitssensor statt fester Nachtzeiten

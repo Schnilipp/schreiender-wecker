@@ -5,9 +5,14 @@ Ein Nachbau des schreienden Weckers aus *Die drei ??? und der seltsame Wecker*: 
 zu, Zahnräder greifen ineinander, die Zeiger laufen nach der echten Uhrzeit (WLAN/NTP). Zur Weckzeit **schreit** er,
 auf Wunsch auch hörbar über einen kleinen Lautsprecher.
 
+Eingestellt wird alles bequem im Browser unter **http://seltsamer-wecker.local**: Zeitzone, Weckzeiten mit
+Wochentagen, Schlafenszeit, Helligkeit, Ton, Test-Schrei und Firmware-Updates übers WLAN.
+
 | Zifferblatt | Gehäuse |
 |---|---|
 | ![Zifferblatt](docs/dial_preview.png) | ![Gehäuse](docs/gehaeuse_vorne.png) |
+
+![Webinterface](docs/webinterface.png)
 
 **Ohne Hardware ansehen:** [`docs/simulator.html`](docs/simulator.html) im Browser öffnen. Die Animationen und
 der Schrei-Ton laufen dort genau wie auf dem Wecker.
@@ -21,6 +26,7 @@ der Schrei-Ton laufen dort genau wie auf dem Wecker.
 | Ton (optional) | MAX98357A + Lautsprecher 28 mm **oder** passiver Piezo 12 mm |
 | Gehäuse | 4 Druckteile, schraubenlos (Schnapplaschen), ohne Stützen druckbar, Ø 90 × 34 mm |
 | Firmware | PlatformIO / Arduino, eigener Ganzzahl-Renderer mit Kantenglättung |
+| Webinterface | `http://seltsamer-wecker.local`, Einstellungen in Grund- und Erweitert-Stufe, Test-Schrei, Update, Anleitung |
 
 ## Los geht's
 
@@ -30,8 +36,9 @@ Die komplette **[Bauanleitung mit Funktionsbeschreibung](docs/ANLEITUNG.md)** f�
 2. [Gehäuse drucken](docs/ANLEITUNG.md#4-gehäuse-drucken): jedes Teil einzeln als 3MF/STL in [`cad/druckteile/`](cad/druckteile/)
 3. [Verdrahten](docs/ANLEITUNG.md#5-verdrahtung): ![Verdrahtung](docs/verdrahtung.svg)
 4. [Firmware flashen](docs/ANLEITUNG.md#6-firmware-flashen-und-einrichten): `pio run -t upload` im Ordner `firmware/`
-5. [Zusammenbauen](docs/ANLEITUNG.md#7-zusammenbau)
-6. Bei Problemen hilft die [Fehlersuche](docs/ANLEITUNG.md#8-inbetriebnahme-und-fehlersuche)
+5. [Im Webinterface einstellen](docs/ANLEITUNG.md#webinterface-httpseltsamer-weckerlocal): Weckzeiten, Zeitzone, Schlafenszeit
+6. [Zusammenbauen](docs/ANLEITUNG.md#7-zusammenbau)
+7. Bei Problemen hilft die [Fehlersuche](docs/ANLEITUNG.md#8-inbetriebnahme-und-fehlersuche)
 
 ## Projektstruktur
 
@@ -42,10 +49,15 @@ schreiender-wecker/
 ├── requirements.txt           Python-Pakete für die Werkzeuge
 ├── firmware/                  PlatformIO-Projekt für den ESP32-C3
 │   ├── platformio.ini
-│   ├── include/config.h       alle Einstellungen (Pins, Weckzeit, Ton, Nachtmodus)
+│   ├── include/config.h       Verdrahtung und Werkseinstellungen
 │   ├── include/dial_bg.h      Zifferblatt-Bild (generiert)
 │   ├── include/dial_layout.h  Positionen der animierten Teile (generiert)
-│   ├── src/main.cpp           Ablauf, Uhrzeit, Animationen
+│   ├── src/main.cpp           Ablauf, Uhrzeit, Weckzeiten, Animationen
+│   ├── src/settings.cpp/.h    Laufzeit-Einstellungen im Flash (NVS)
+│   ├── src/web.cpp/.h         Webserver, mDNS, REST-API, Firmware-Update
+│   ├── web/index.html         Webinterface (wird beim Build eingebettet)
+│   ├── web/mock_server.py     Test-Server für das Webinterface ohne Hardware
+│   ├── scripts/embed_web.py   packt die Webseite gzip-komprimiert in die Firmware
 │   ├── src/render.cpp/.h      Software-Rasterizer mit Anti-Aliasing
 │   ├── src/sound.cpp/.h       Piezo- oder I2S-Schrei
 │   └── lib/Arduino_GC9B72/    Display-Treiber (MIT, MaliosDark)
@@ -74,30 +86,14 @@ pip install -r requirements.txt
 python tools/make_dial.py
 ```
 
-## Auf GitHub veröffentlichen
+## Firmware aktualisieren
+
+Nach dem ersten Flashen per USB geht jedes weitere Update übers WLAN: im Webinterface unter **Update** die Datei
+`firmware/.pio/build/esp32c3_supermini/firmware.bin` hochladen, oder direkt:
 
 ```bash
-git init
+pio run -e ota -t upload
 ```
-
-```bash
-git add .
-```
-
-```bash
-git commit -m "Der seltsame Wecker"
-```
-
-```bash
-git remote add origin https://github.com/<dein-name>/schreiender-wecker.git
-```
-
-```bash
-git push -u origin main
-```
-
-Das Build-Verzeichnis `firmware/.pio/` ist per `.gitignore` ausgeschlossen. Die Fusion-Datei (1 MB) und die Druckteile
-dürfen mit ins Repository.
 
 ## Lizenz und Hinweis
 
