@@ -127,6 +127,8 @@ code{word-break:break-all}input[type=file]{max-width:100%}
     <h2>Anzeige und Ton</h2>
     <label class="row"><span>Helligkeit tagsüber</span><span><input type="range" id="brightnessDay" min="5" max="255"> <small id="bdV"></small></span></label>
     <label class="row"><span>Roter Sekundenzeiger</span><input type="checkbox" id="showSecondHand"></label>
+    <label class="row" id="rowVoice" style="display:none"><span>Schrei-Klang<br><small>nur mit Lautsprecher (MAX98357A)</small></span>
+      <select id="screamVoice"><option value="1">Original-Aufnahme</option><option value="0">synthetischer Schrei</option></select></label>
     <label class="row"><span>Lautstärke<br><small>nur mit Lautsprecher (MAX98357A)</small></span><span><input type="range" id="volume" min="0" max="100"> <small id="volV"></small></span></label>
   </div>
 
@@ -207,6 +209,10 @@ code{word-break:break-all}input[type=file]{max-width:100%}
     <h3>Schlafenszeit</h3>
     <p>Zwischen „Schlafen ab“ und „Aufwachen um“ wird das Display gedimmt, die Augen sind fast geschlossen und der Mund
       bewegt sich kaum. Über Mitternacht (z.B. 22:00 bis 07:00) funktioniert ganz normal.</p>
+    <h3>Schrei-Klang</h3>
+    <p>Mit Lautsprecher kann der Wecker die Original-Aufnahme des Schreis abspielen (sofern beim Bauen der Firmware
+      vorhanden) oder einen synthetischen Schrei erzeugen. Die Aufnahme baut sich einmal auf, danach wiederholt sich
+      der kreischende Teil, bis der Weckruf endet oder du „Stopp“ drückst.</p>
     <h3>Testen</h3>
     <p>„Jetzt schreien lassen“ in der Übersicht löst den Schrei sofort für die eingestellte Dauer aus. So prüfst du
       Animation und Ton.</p>
@@ -293,6 +299,7 @@ function renderStatus() {
   $("#pills").innerHTML = pills.join("");
   $("#next").textContent = s.nextAlarm ? "Nächster Weckruf: " + s.nextAlarm : "Kein Weckruf geplant";
   $("#timeHint").style.display = s.timeValid ? "none" : "block";
+  $("#rowVoice").style.display = s.hasSample ? "flex" : "none";
   const rssi = s.rssi ? `${s.rssi} dBm (${s.rssi > -60 ? "gut" : s.rssi > -72 ? "mittel" : "schwach"})` : "–";
   const items = [["IP-Adresse", s.ip], ["Adresse", `<a href="http://${s.hostname}.local">${s.hostname}.local</a>`], ["WLAN", (s.ssid || "") + "<br><small>" + rssi + "</small>"],
     ["Laufzeit", fmtUptime(s.uptime)], ["Freier Speicher", Math.round(s.heap / 1024) + " KB"], ["Firmware", s.version + "<br><small>" + s.build + "</small>"]];
@@ -359,7 +366,7 @@ function renderAlarms() {
 }
 $("#btnAddAlarm").onclick = () => { cfg.alarms.push({ enabled: true, time: "07:00", days: 0x1F, duration: 30 }); renderAlarms(); markDirty(); };
 
-const FIELDS = { checkbox: ["hourlyEnabled", "nightEnabled", "showSecondHand"], value: ["hourlyDuration", "nightFrom", "nightTo", "brightnessNight", "brightnessDay", "volume", "rotation", "maxFps", "spiHz", "soundMode", "hostname", "ntp1", "ntp2"] };
+const FIELDS = { checkbox: ["hourlyEnabled", "nightEnabled", "showSecondHand"], value: ["hourlyDuration", "nightFrom", "nightTo", "brightnessNight", "brightnessDay", "volume", "rotation", "maxFps", "spiHz", "soundMode", "screamVoice", "hostname", "ntp1", "ntp2"] };
 function fillForm() {
   FIELDS.checkbox.forEach(k => $("#" + k).checked = !!cfg[k]);
   FIELDS.value.forEach(k => $("#" + k).value = cfg[k]);

@@ -38,6 +38,10 @@ struct Settings {
   uint8_t rotation;   // 0..3
   uint8_t maxFps;
   uint32_t spiHz;
+
+  // Neue Felder nur HINTEN anhaengen: aeltere, kuerzere Datensaetze werden dann
+  // beim Laden uebernommen und nur die neuen Felder auf Werkswerte gesetzt.
+  uint8_t screamVoice;  // 0 = synthetisch, 1 = Original-Aufnahme
 };
 
 extern Settings settings;

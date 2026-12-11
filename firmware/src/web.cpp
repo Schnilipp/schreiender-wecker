@@ -11,6 +11,7 @@
 #include "app.h"
 #include "config.h"
 #include "settings.h"
+#include "sound.h"
 #include "webpage.h"
 
 static WebServer server(80);
@@ -80,6 +81,7 @@ static void handleStatus() {
   doc["version"] = FW_VERSION;
   doc["build"] = __DATE__ " " __TIME__;
   doc["soundMode"] = settings.soundMode;
+  doc["hasSample"] = soundHasSample();
   sendJson(doc);
 }
 

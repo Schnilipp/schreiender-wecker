@@ -538,7 +538,7 @@ void loop() {
 
   updateTime(now);
   updateAnim(now, dt);
-  soundUpdate(now, anim.screaming, settings.volume);
+  soundUpdate(now, anim.screaming, settings.volume, settings.screamVoice);
 
   uint8_t wantBright = (anim.night && !anim.screaming) ? settings.brightnessNight : settings.brightnessDay;
   if (wantBright != brightness) {

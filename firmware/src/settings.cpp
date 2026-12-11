@@ -1,6 +1,7 @@
 #include "settings.h"
 
 #include <Preferences.h>
+#include <stddef.h>
 #include <string.h>
 
 #include "config.h"
@@ -43,15 +44,20 @@ void settingsDefaults(Settings &s) {
   s.rotation = DEF_ROTATION;
   s.maxFps = DEF_MAX_FPS;
   s.spiHz = DEF_SPI_HZ;
+  s.screamVoice = DEF_SCREAM_VOICE;
 }
 
 void settingsLoad() {
   settingsDefaults(settings);
   Preferences p;
   if (!p.begin(NS, true)) return;  // noch nie gespeichert
-  if (p.getUInt("ver", 0) == SETTINGS_VERSION && p.getBytesLength("cfg") == sizeof(Settings)) {
-    Settings tmp;
-    if (p.getBytes("cfg", &tmp, sizeof(tmp)) == sizeof(tmp)) {
+  // Kuerzere Datensaetze (aeltere Firmware, Felder wurden hinten angehaengt) sind erlaubt:
+  // fehlende Felder behalten ihre Werkseinstellung.
+  static constexpr size_t MIN_LEN = offsetof(Settings, spiHz) + sizeof(uint32_t);
+  size_t len = p.getBytesLength("cfg");
+  if (p.getUInt("ver", 0) == SETTINGS_VERSION && len >= MIN_LEN && len <= sizeof(Settings)) {
+    Settings tmp = settings;  // Werkswerte als Basis
+    if (p.getBytes("cfg", &tmp, len) == len) {
       // Strings sicher terminieren, Bereiche pruefen
       tmp.timezone[sizeof(tmp.timezone) - 1] = 0;
       tmp.tzLabel[sizeof(tmp.tzLabel) - 1] = 0;
@@ -63,6 +69,7 @@ void settingsLoad() {
       tmp.rotation &= 3;
       tmp.maxFps = clampv<uint8_t>(tmp.maxFps, 5, 60);
       tmp.spiHz = clampv<uint32_t>(tmp.spiHz, 10000000, 80000000);
+      tmp.screamVoice = tmp.screamVoice ? 1 : 0;
       if (tmp.hostname[0] == 0) copyStr(tmp.hostname, sizeof(tmp.hostname), DEF_HOSTNAME);
       settings = tmp;
     }
@@ -113,6 +120,7 @@ void settingsToJson(const Settings &s, JsonObject o) {
   o["rotation"] = s.rotation;
   o["maxFps"] = s.maxFps;
   o["spiHz"] = s.spiHz;
+  o["screamVoice"] = s.screamVoice;
 }
 
 static bool parseHHMM(const char *str, uint8_t &h, uint8_t &m) {
@@ -177,6 +185,7 @@ void settingsFromJson(Settings &s, JsonObjectConst o, bool &needsRestart) {
   if (!o["volume"].isNull()) s.volume = clampv<int>(o["volume"], 0, 100);
   if (!o["rotation"].isNull()) s.rotation = (uint8_t)((int)o["rotation"] & 3);
   if (!o["maxFps"].isNull()) s.maxFps = clampv<int>(o["maxFps"], 5, 60);
+  if (!o["screamVoice"].isNull()) s.screamVoice = ((int)o["screamVoice"]) ? 1 : 0;
   if (!o["spiHz"].isNull()) {
     uint32_t hz = clampv<uint32_t>(o["spiHz"], 10000000, 80000000);
     if (hz != s.spiHz) needsRestart = true;

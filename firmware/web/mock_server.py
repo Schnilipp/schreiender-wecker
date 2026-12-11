@@ -21,7 +21,7 @@ CFG = {
     "alarms": [{"enabled": True, "time": "07:00", "days": 31, "duration": 30}],
     "hourlyEnabled": True, "hourlyDuration": 3, "nightEnabled": True, "nightFrom": "22:00", "nightTo": "07:00",
     "brightnessDay": 255, "brightnessNight": 40, "showSecondHand": False, "soundMode": 0, "volume": 60,
-    "rotation": 0, "maxFps": 30, "spiHz": 40000000,
+    "rotation": 0, "maxFps": 30, "spiHz": 40000000, "screamVoice": 1,
 }
 RESTART_KEYS = ("hostname", "soundMode", "spiHz")
 
@@ -52,7 +52,8 @@ class H(BaseHTTPRequestHandler):
                 "screaming": time.time() < STATE["scream_until"], "night": False,
                 "nextAlarm": "Mo 07:00 (in 14 h 3 min)", "ip": "192.168.178.42", "ssid": "Heimnetz",
                 "rssi": -61, "hostname": CFG["hostname"], "uptime": int(time.time() - START),
-                "heap": 168000, "version": "1.1.0", "build": "Test-Server", "soundMode": CFG["soundMode"],
+                "heap": 168000, "version": "1.2.0", "build": "Test-Server", "soundMode": CFG["soundMode"],
+                "hasSample": True,
             })
         self._send(404, "Nicht gefunden", "text/plain")
 

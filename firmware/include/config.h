@@ -8,7 +8,7 @@
 //      http://seltsamer-wecker.local
 // ============================================================================
 
-#define FW_VERSION "1.1.0"
+#define FW_VERSION "1.2.0"
 
 // ---------------------------------------------------------------- Verdrahtung
 // Display (GC9B72, 10-polig)  ->  ESP32-C3 SuperMini
@@ -61,6 +61,7 @@
 #define DEF_SOUND_MODE 0             // 0 = aus, 1 = Piezo, 2 = MAX98357A + Lautsprecher
 #endif
 #define DEF_SOUND_VOLUME 60          // 0..100 (Lautsprecher)
+#define DEF_SCREAM_VOICE 1           // 1 = Original-Aufnahme (falls vorhanden), 0 = synthetisch
 
 #define DEF_ROTATION 0               // 0..3, falls die "12" nicht oben ist
 #define DEF_SPI_HZ 40000000          // bei Bildfehlern 20000000

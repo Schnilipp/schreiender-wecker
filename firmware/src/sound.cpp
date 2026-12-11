@@ -7,6 +7,15 @@
 
 #include "config.h"
 
+// Optionale Original-Aufnahme des Schreis (tools/make_scream.py). Fehlt die Datei,
+// wird automatisch nur der synthetische Schrei einkompiliert.
+#if __has_include("scream_sample.h")
+#include "scream_sample.h"
+#define HAVE_SAMPLE 1
+#else
+#define HAVE_SAMPLE 0
+#endif
+
 static uint8_t mode = 0;
 
 // ---------------------------------------------------------------- Piezo (PWM)
@@ -35,7 +44,10 @@ static void piezoUpdate(uint32_t now, bool screaming) {
 }
 
 // ---------------------------------------------------------------- I2S + MAX98357A
-static constexpr int RATE = 16000;
+static constexpr int RATE = 22050;  // = SCREAM_RATE der Aufnahme
+#if HAVE_SAMPLE
+static_assert(SCREAM_RATE == RATE, "scream_sample.h mit 22050 Hz erzeugen");
+#endif
 static constexpr int CHUNK = 128;  // Samples pro Schreibvorgang
 static const i2s_port_t PORT = I2S_NUM_0;
 static int16_t buf[CHUNK];
@@ -70,7 +82,7 @@ static void i2sInit() {
 static void synth(bool screaming, float vol) {
   for (int i = 0; i < CHUNK; i++, t++) {
     float target = screaming ? 1.f : 0.f;
-    env += (target - env) * (target > env ? 0.004f : 0.0015f);
+    env += (target - env) * (target > env ? 0.0029f : 0.0011f);
     float s = 0;
     if (env > 0.001f) {
       float sec = t / (float)RATE;
@@ -90,11 +102,45 @@ static void synth(bool screaming, float vol) {
   }
 }
 
+// Original-Aufnahme: beim Start des Schreis von vorn (mit Aufbau), danach der
+// kreischende Teil [SCREAM_LOOP_START, SCREAM_LEN) in Schleife (nahtlos vorbereitet).
+// Endet der Schrei, wird in ~120 ms ausgeblendet.
+#if HAVE_SAMPLE
+static uint32_t samplePos = 0;
+static float sampleEnv = 0;
+static bool lastScreaming = false;
+
+static void samplePlay(bool screaming, float vol) {
+  if (screaming && !lastScreaming) {  // neuer Schrei -> von vorn
+    samplePos = 0;
+    sampleEnv = 1.f;
+  }
+  lastScreaming = screaming;
+  const float fade = 1.f / (0.12f * RATE);
+  for (int i = 0; i < CHUNK; i++) {
+    if (!screaming) sampleEnv = sampleEnv > fade ? sampleEnv - fade : 0.f;
+    int32_t v = 0;
+    if (sampleEnv > 0.f) {
+      v = SCREAM_MULAW_TAB[SCREAM_DATA[samplePos]];
+      if (++samplePos >= SCREAM_LEN) samplePos = SCREAM_LOOP_START;
+    }
+    buf[i] = (int16_t)(v * vol * sampleEnv);
+  }
+}
+#endif
+
+static bool useSample = false;
+
 static void i2sUpdate(bool screaming, uint8_t volume) {
   static bool silentSent = false;
   static size_t pending = 0;  // noch offene Bytes von buf
   if (!i2sOk) return;
-  if (!screaming && env < 0.001f && pending == 0) {
+#if HAVE_SAMPLE
+  const bool busy = useSample ? (screaming || sampleEnv > 0.f) : (screaming || env >= 0.001f);
+#else
+  const bool busy = screaming || env >= 0.001f;
+#endif
+  if (!busy && pending == 0) {
     if (!silentSent) {
       i2s_zero_dma_buffer(PORT);
       silentSent = true;
@@ -106,7 +152,12 @@ static void i2sUpdate(bool screaming, uint8_t volume) {
   // ein angefangener Block wird in der naechsten Runde fertig geschrieben
   for (int k = 0; k < 6; k++) {
     if (pending == 0) {
+#if HAVE_SAMPLE
+      if (useSample) samplePlay(screaming, volume / 100.f);
+      else synth(screaming, volume / 100.f);
+#else
       synth(screaming, volume / 100.f);
+#endif
       pending = sizeof(buf);
     }
     size_t written = 0;
@@ -127,7 +178,14 @@ void soundInit(uint8_t m) {
   }
 }
 
-void soundUpdate(uint32_t now, bool screaming, uint8_t volume) {
-  if (mode == 1) piezoUpdate(now, screaming);
-  else if (mode == 2) i2sUpdate(screaming, volume);
+void soundUpdate(uint32_t now, bool screaming, uint8_t volume, uint8_t voice) {
+  if (mode == 1) {
+    piezoUpdate(now, screaming);
+  } else if (mode == 2) {
+    // Klang nur zwischen zwei Schreien umschalten, nicht mittendrin
+    if (!screaming) useSample = HAVE_SAMPLE && voice == 1;
+    i2sUpdate(screaming, volume);
+  }
 }
+
+bool soundHasSample() { return HAVE_SAMPLE; }
