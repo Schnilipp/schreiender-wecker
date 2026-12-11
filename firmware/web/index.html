@@ -76,7 +76,9 @@ code{word-break:break-all}input[type=file]{max-width:100%}
     <div class="hint" id="next"></div>
   </div>
   <div class="card">
-    <h2>Testen</h2>
+    <h2>Schrei testen</h2>
+    <label class="row"><span>Lautstärke<br><small class="volHint">wirkt sofort</small></span>
+      <span><input type="range" class="vol" id="volHome" min="0" max="100"> <small class="volV"></small></span></label>
     <div class="btns">
       <button class="b p" id="btnScream">Jetzt schreien lassen</button>
       <label>für <input type="number" id="screamSec" value="5" min="1" max="600"> s</label>
@@ -129,7 +131,7 @@ code{word-break:break-all}input[type=file]{max-width:100%}
     <label class="row"><span>Roter Sekundenzeiger</span><input type="checkbox" id="showSecondHand"></label>
     <label class="row" id="rowVoice" style="display:none"><span>Schrei-Klang<br><small>nur mit Lautsprecher (MAX98357A)</small></span>
       <select id="screamVoice"><option value="1">Original-Aufnahme</option><option value="0">synthetischer Schrei</option></select></label>
-    <label class="row"><span>Lautstärke<br><small>nur mit Lautsprecher (MAX98357A)</small></span><span><input type="range" id="volume" min="0" max="100"> <small id="volV"></small></span></label>
+    <label class="row"><span>Lautstärke des Schreis<br><small class="volHint">wirkt sofort</small></span><span><input type="range" class="vol" id="volume" min="0" max="100"> <small class="volV"></small></span></label>
   </div>
 
   <div class="card adv">
@@ -213,9 +215,13 @@ code{word-break:break-all}input[type=file]{max-width:100%}
     <p>Mit Lautsprecher kann der Wecker die Original-Aufnahme des Schreis abspielen (sofern beim Bauen der Firmware
       vorhanden) oder einen synthetischen Schrei erzeugen. Die Aufnahme baut sich einmal auf, danach wiederholt sich
       der kreischende Teil, bis der Weckruf endet oder du „Stopp“ drückst.</p>
-    <h3>Testen</h3>
+    <h3>Testen und Lautstärke</h3>
     <p>„Jetzt schreien lassen“ in der Übersicht löst den Schrei sofort für die eingestellte Dauer aus. So prüfst du
       Animation und Ton.</p>
+    <p>Der Lautstärke-Regler (Übersicht und Einstellungen) wirkt sofort, auch während der Wecker schreit, und wird
+      beim Loslassen gespeichert, ohne „Speichern“. Er gilt für Weckruf, Stundenschrei und Test. Mit Lautsprecher ist
+      er fein abgestuft. Beim Piezo-Summer wird der Ton über das Tastverhältnis leiser, das klingt etwas dünner.
+      0 % schaltet den Ton ganz ab, die Animation läuft weiter.</p>
     <h3>Erweiterte Einstellungen</h3>
     <ul>
       <li><b>Bild drehen</b>: wenn das Display verdreht eingebaut ist.</li>
@@ -300,6 +306,8 @@ function renderStatus() {
   $("#next").textContent = s.nextAlarm ? "Nächster Weckruf: " + s.nextAlarm : "Kein Weckruf geplant";
   $("#timeHint").style.display = s.timeValid ? "none" : "block";
   $("#rowVoice").style.display = s.hasSample ? "flex" : "none";
+  const vh = ["Tonausgabe ist aus: Einstellungen → Erweitert → Ton-Hardware", "Piezo-Summer · wirkt sofort", "Lautsprecher · wirkt sofort, auch während des Schreis"][s.soundMode] || "wirkt sofort";
+  document.querySelectorAll(".volHint").forEach(el => el.textContent = vh);
   const rssi = s.rssi ? `${s.rssi} dBm (${s.rssi > -60 ? "gut" : s.rssi > -72 ? "mittel" : "schwach"})` : "–";
   const items = [["IP-Adresse", s.ip], ["Adresse", `<a href="http://${s.hostname}.local">${s.hostname}.local</a>`], ["WLAN", (s.ssid || "") + "<br><small>" + rssi + "</small>"],
     ["Laufzeit", fmtUptime(s.uptime)], ["Freier Speicher", Math.round(s.heap / 1024) + " KB"], ["Firmware", s.version + "<br><small>" + s.build + "</small>"]];
@@ -324,6 +332,27 @@ async function loadStatus() { try { status = await api("/api/status"); renderSta
 $("#btnScream").onclick = async () => { const s = +$("#screamSec").value || 5; await post("/api/scream", { seconds: s }); toast("AAAAHHH! " + s + " s"); loadStatus(); };
 $("#btnStop").onclick = async () => { await post("/api/stop"); toast("Ruhe."); loadStatus(); };
 $("#btnSetTime").onclick = async () => { await post("/api/time", { epoch: Math.floor(Date.now() / 1000) }); toast("Uhrzeit übernommen"); loadStatus(); };
+
+// ---------- Lautstärke: wirkt sofort und unabhängig von „Speichern“.
+// Während des Ziehens nur anwenden, beim Loslassen dauerhaft speichern.
+// Immer nur eine Anfrage gleichzeitig, damit der Wecker nicht überrannt wird.
+let volBusy = false, volNext = null;
+function showVol(v) {
+  document.querySelectorAll("input.vol").forEach(el => el.value = v);
+  document.querySelectorAll(".volV").forEach(el => el.textContent = v + " %");
+}
+async function sendVol(v, save) {
+  if (volBusy) { volNext = { v, save: save || !!(volNext && volNext.save) }; return; }
+  volBusy = true;
+  try { const r = await post("/api/volume", { volume: v, save }); if (cfg) cfg.volume = r.volume; if (save) toast("Lautstärke " + r.volume + " % gespeichert", 1500); }
+  catch (e) { toast("Lautstärke nicht übernommen: " + e.message); }
+  volBusy = false;
+  if (volNext) { const n = volNext; volNext = null; sendVol(n.v, n.save); }
+}
+document.querySelectorAll("input.vol").forEach(el => {
+  el.addEventListener("input", () => { showVol(el.value); sendVol(+el.value, false); });
+  el.addEventListener("change", () => sendVol(+el.value, true));
+});
 
 // ---------- Einstellungen
 function tzFill() {
@@ -366,7 +395,7 @@ function renderAlarms() {
 }
 $("#btnAddAlarm").onclick = () => { cfg.alarms.push({ enabled: true, time: "07:00", days: 0x1F, duration: 30 }); renderAlarms(); markDirty(); };
 
-const FIELDS = { checkbox: ["hourlyEnabled", "nightEnabled", "showSecondHand"], value: ["hourlyDuration", "nightFrom", "nightTo", "brightnessNight", "brightnessDay", "volume", "rotation", "maxFps", "spiHz", "soundMode", "screamVoice", "hostname", "ntp1", "ntp2"] };
+const FIELDS = { checkbox: ["hourlyEnabled", "nightEnabled", "showSecondHand"], value: ["hourlyDuration", "nightFrom", "nightTo", "brightnessNight", "brightnessDay", "rotation", "maxFps", "spiHz", "soundMode", "screamVoice", "hostname", "ntp1", "ntp2"] };
 function fillForm() {
   FIELDS.checkbox.forEach(k => $("#" + k).checked = !!cfg[k]);
   FIELDS.value.forEach(k => $("#" + k).value = cfg[k]);
@@ -374,11 +403,11 @@ function fillForm() {
   $("#tzSel").value = z ? z[0] : "custom"; $("#tzCustom").value = cfg.timezone; tzShowCustom();
   $("#pwState").textContent = cfg.hasPassword ? "Passwort ist gesetzt" : "kein Passwort gesetzt";
   $("#webPassword").value = ""; $("#pwClear").checked = false;
-  renderAlarms(); updateLabels(); dirty = false; $("#dirty").textContent = "";
+  showVol(cfg.volume); renderAlarms(); updateLabels(); dirty = false; $("#dirty").textContent = "";
 }
-function updateLabels() { $("#bnV").textContent = $("#brightnessNight").value; $("#bdV").textContent = $("#brightnessDay").value; $("#volV").textContent = $("#volume").value + " %"; $("#hostPrev").textContent = $("#hostname").value || "seltsamer-wecker"; }
+function updateLabels() { $("#bnV").textContent = $("#brightnessNight").value; $("#bdV").textContent = $("#brightnessDay").value; $("#hostPrev").textContent = $("#hostname").value || "seltsamer-wecker"; }
 function markDirty() { dirty = true; $("#dirty").textContent = "Ungespeicherte Änderungen"; updateLabels(); }
-document.querySelectorAll("#tab-set input, #tab-set select").forEach(el => { if (el.id !== "advToggle") { el.addEventListener("input", markDirty); el.addEventListener("change", markDirty); } });
+document.querySelectorAll("#tab-set input, #tab-set select").forEach(el => { if (el.id !== "advToggle" && !el.classList.contains("vol")) { el.addEventListener("input", markDirty); el.addEventListener("change", markDirty); } });
 
 function collect() {
   const o = {};

@@ -112,6 +112,25 @@ static void handlePostConfig() {
   sendJson(doc, saved ? 200 : 500);
 }
 
+// Lautstaerke sofort uebernehmen (Regler im Webinterface). Waehrend des Ziehens
+// nur anwenden, beim Loslassen ("save":true) auch dauerhaft speichern.
+static void handleVolume() {
+  if (!authOk()) return;
+  JsonDocument in;
+  if (!parseBody(in)) return;
+  if (in["volume"].isNull()) {
+    server.send(400, "text/plain", "volume fehlt");
+    return;
+  }
+  int v = in["volume"].as<int>();
+  settings.volume = (uint8_t)(v < 0 ? 0 : (v > 100 ? 100 : v));
+  bool ok = !(in["save"] | false) || settingsSave();
+  JsonDocument doc;
+  doc["ok"] = ok;
+  doc["volume"] = settings.volume;
+  sendJson(doc, ok ? 200 : 500);
+}
+
 static void handleScream() {
   if (!authOk()) return;
   JsonDocument in;
@@ -243,6 +262,7 @@ void webBegin() {
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/config", HTTP_GET, handleGetConfig);
   server.on("/api/config", HTTP_POST, handlePostConfig);
+  server.on("/api/volume", HTTP_POST, handleVolume);
   server.on("/api/scream", HTTP_POST, handleScream);
   server.on("/api/stop", HTTP_POST, handleStop);
   server.on("/api/time", HTTP_POST, handleSetTime);

@@ -20,7 +20,7 @@ CFG = {
     "hasPassword": False,
     "alarms": [{"enabled": True, "time": "07:00", "days": 31, "duration": 30}],
     "hourlyEnabled": True, "hourlyDuration": 3, "nightEnabled": True, "nightFrom": "22:00", "nightTo": "07:00",
-    "brightnessDay": 255, "brightnessNight": 40, "showSecondHand": False, "soundMode": 0, "volume": 60,
+    "brightnessDay": 255, "brightnessNight": 40, "showSecondHand": False, "soundMode": 2, "volume": 75,
     "rotation": 0, "maxFps": 30, "spiHz": 40000000, "screamVoice": 1,
 }
 RESTART_KEYS = ("hostname", "soundMode", "spiHz")
@@ -52,7 +52,7 @@ class H(BaseHTTPRequestHandler):
                 "screaming": time.time() < STATE["scream_until"], "night": False,
                 "nextAlarm": "Mo 07:00 (in 14 h 3 min)", "ip": "192.168.178.42", "ssid": "Heimnetz",
                 "rssi": -61, "hostname": CFG["hostname"], "uptime": int(time.time() - START),
-                "heap": 168000, "version": "1.2.0", "build": "Test-Server", "soundMode": CFG["soundMode"],
+                "heap": 168000, "version": "1.3.0", "build": "Test-Server", "soundMode": CFG["soundMode"],
                 "hasSample": True,
             })
         self._send(404, "Nicht gefunden", "text/plain")
@@ -67,6 +67,11 @@ class H(BaseHTTPRequestHandler):
             if pw is not None:
                 CFG["hasPassword"] = bool(pw)
             return self._send(200, {"ok": True, "restart": restart, "config": CFG})
+        if self.path == "/api/volume":
+            req = json.loads(body or b"{}")
+            CFG["volume"] = max(0, min(100, int(req["volume"])))
+            print(f"Lautstaerke {CFG['volume']} %" + (" (gespeichert)" if req.get("save") else ""))
+            return self._send(200, {"ok": True, "volume": CFG["volume"]})
         if self.path == "/api/scream":
             s = json.loads(body or b"{}").get("seconds", 5)
             STATE["scream_until"] = time.time() + s

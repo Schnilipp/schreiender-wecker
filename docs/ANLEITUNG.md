@@ -204,7 +204,7 @@ IP-Adresse aus dem Router oder aus der seriellen Ausgabe (`pio device monitor`) 
 | Helligkeit tagsüber / nachts | 0–255 | 255 / 40 |
 | Sekundenzeiger | roter Sekundenzeiger ein/aus | aus |
 | Schrei-Klang | Original-Aufnahme oder synthetischer Schrei (nur mit Lautsprecher, nur sichtbar, wenn die Aufnahme in der Firmware steckt) | Original |
-| Lautstärke | 0–100 % (Lautsprecher) | 60 % |
+| Lautstärke | 0–100 %, Kurve nach Gehör, für Lautsprecher und Piezo. Regler in der Übersicht (beim Test-Schrei) und hier; wirkt sofort, auch mitten im Schrei, und wird beim Loslassen gespeichert, ohne „Speichern“. 0 % = stumm | 75 % |
 
 **Einstellungen, erweitert** (Häkchen „Erweiterte Einstellungen anzeigen“)
 
@@ -286,7 +286,7 @@ oder 10:30) ansetzen und den Ring vorsichtig heraushebeln. Die Nasen sind schrä
 | Zeiger bleiben auf 12 | kein WLAN: Hotspot „Seltsamer-Wecker“ einrichten (Abschnitt 6). Bei schwachem Empfang den Wecker näher an den Router stellen. |
 | Uhrzeit um 1 h falsch | Zeitzone im Webinterface prüfen. |
 | Kein Ton | Webinterface → erweitert → Tonausgabe passend wählen und neu starten. Beim MAX98357A VIN an 5V (nicht 3V3), Lautsprecher an der Klemme. |
-| Ton verzerrt oder zu laut | Lautstärke im Webinterface verringern. |
+| Ton verzerrt oder zu laut | Lautstärke im Webinterface verringern (Übersicht → Schrei testen). |
 | `seltsamer-wecker.local` nicht erreichbar | Gleiches WLAN? Android: IP-Adresse statt `.local` nehmen. Gerätename geändert? Dann `http://<neuer-name>.local`. |
 | Passwort vergessen | Per USB neu flashen und dabei den Speicher löschen: `pio run -t erase` und danach `pio run -t upload` (WLAN muss neu eingerichtet werden). |
 | Update im Browser schlägt fehl | Richtige Datei (`firmware.bin`, nicht `bootloader.bin`)? Wurde einmal per USB mit der aktuellen `platformio.ini` geflasht (Partitionen)? |
@@ -356,13 +356,14 @@ Wecker einmal eine gültige Zeit, läuft die interne Uhr weiter, auch wenn das W
 Stundenschrei. Direkt nach dem Start wird bewusst nichts nachträglich ausgelöst.
 
 **Webinterface.** Startet, sobald das WLAN verbunden und das Einrichtungsportal geschlossen ist. `web.cpp` meldet
-den Wecker per mDNS als `<gerätename>.local` an und liefert die gzip-komprimierte Seite aus (ca. 9 KB). Die Seite
+den Wecker per mDNS als `<gerätename>.local` an und liefert die gzip-komprimierte Seite aus (ca. 10 KB). Die Seite
 spricht über eine kleine JSON-API mit dem Wecker:
 
 | Methode | Pfad | Zweck |
 |---|---|---|
 | GET | `/api/status` | Uhrzeit, Status, nächster Weckruf, Geräteinfos |
 | GET / POST | `/api/config` | Einstellungen lesen / ändern (nur geänderte Felder nötig) |
+| POST | `/api/volume` `{"volume":60,"save":true}` | Lautstärke sofort setzen; `save` speichert sie zusätzlich dauerhaft |
 | POST | `/api/scream` `{"seconds":5}` | Schrei auslösen |
 | POST | `/api/stop` | Schrei beenden |
 | POST | `/api/time` `{"epoch":…}` | Uhrzeit manuell setzen |
