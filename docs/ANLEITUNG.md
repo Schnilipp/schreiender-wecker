@@ -203,6 +203,7 @@ IP-Adresse aus dem Router oder aus der seriellen Ausgabe (`pio device monitor`) 
 | Schlafenszeit | von/bis (auch über Mitternacht): gedimmt, Augen fast zu | 22:00–07:00 |
 | Helligkeit tagsüber / nachts | 0–255 | 255 / 40 |
 | Sekundenzeiger | roter Sekundenzeiger ein/aus | aus |
+| Schrei-Klang | Original-Aufnahme oder synthetischer Schrei (nur mit Lautsprecher, nur sichtbar, wenn die Aufnahme in der Firmware steckt) | Original |
 | Lautstärke | 0–100 % (Lautsprecher) | 60 % |
 
 **Einstellungen, erweitert** (Häkchen „Erweiterte Einstellungen anzeigen“)
@@ -371,7 +372,17 @@ spricht über eine kleine JSON-API mit dem Wecker:
 Ist ein Passwort gesetzt, verlangen alle Pfade HTTP-Basic-Auth (Benutzer `admin`). Weil der Webserver in der
 Hauptschleife läuft, gibt es keine Nebenläufigkeit zwischen Web-Anfragen und Animation.
 
-**Ton.** Im I2S-Modus berechnet `sound.cpp` den Schrei live mit 16 kHz: zwei leicht gegeneinander verstimmte
+**Ton.** Im I2S-Modus spielt `sound.cpp` mit 22,05 kHz entweder die Original-Aufnahme oder einen live
+berechneten Schrei.
+
+*Original-Aufnahme:* Sie liegt als μ-Law-kodierte Daten (8 Bit, ca. 200 KB) in
+[`include/scream_sample.h`](../firmware/include/scream_sample.h). Bei jedem Schrei läuft sie einmal von vorn mit
+dem Aufbau. Danach wiederholt sich der kreischende Teil (`SCREAM_LOOP_START` bis Ende) nahtlos, weil das Ende der
+Aufnahme schon beim Erzeugen in den Bereich vor dem Schleifenstart übergeblendet wurde. Endet der Schrei, blendet
+der Ton in 120 ms aus. Fehlt die Datei beim Bauen, erkennt die Firmware das per `__has_include` und baut nur den
+synthetischen Schrei ein.
+
+*Synthetischer Schrei:* Er wird live berechnet: zwei leicht gegeneinander verstimmte
 Stimmen (Sägezahn und Rechteck), deren Tonhöhe zwischen ca. 550 und 1400 Hz heult, mit schnellem Vibrato, etwas
 Rauschen und einer kurzen „Atempause“ alle 0,9 s. Eine Hüllkurve blendet ein und aus. Die Daten gehen ohne Warten in den
 DMA-Puffer, damit die Animation nicht ruckelt.
@@ -436,6 +447,26 @@ python firmware/web/mock_server.py
 ```
 
 Dann `http://localhost:8080` öffnen. Beim nächsten `pio run` landet die Seite automatisch in der Firmware.
+
+**Schrei-Aufnahme erzeugen oder ersetzen** ([`tools/make_scream.py`](../tools/make_scream.py)):
+
+```bash
+python tools/make_scream.py "<eigene Aufnahme.mp3>"
+```
+
+Das Skript arbeitet in diesen Schritten:
+1. Es nimmt den ersten lauten Abschnitt der Datei. Enthält sie den Schrei zweimal, zählt nur der erste.
+2. Es filtert die Musik am Anfang heraus: per Hochpass 250 Hz und gezielter Entfernung der stillstehenden
+   Akkord-Töne. Die gleitenden Töne des Schreis bleiben erhalten.
+3. Es schneidet ab dem Einsatz des Schreis und baut eine nahtlose Schleife für den kreischenden Teil.
+4. Es schreibt `firmware/include/scream_sample.h` und daneben eine Vorschau-WAV, die so klingt wie auf dem Wecker.
+
+Mit `--kein-filter` bleibt die Aufnahme ungefiltert, mit `--schleife 2.5` wird die Schleife kürzer. Danach die
+Firmware neu bauen und flashen.
+
+> **Wichtig:** Die Aufnahme stammt aus dem Hörspiel und ist urheberrechtlich geschützt. Nur eine eigene Kopie
+> verwenden und das Ergebnis nur privat nutzen. Bevor das Repository öffentlich wird, `firmware/include/scream_sample.h`
+> entfernen (auch aus der Git-Historie). Die Firmware fällt dann automatisch auf den synthetischen Schrei zurück.
 
 **Simulator:** [`docs/simulator.html`](simulator.html) im Browser öffnen. Er nutzt dieselbe Animationslogik und
 dieselbe Ton-Formel wie die Firmware, sodass man Änderungen ohne Hardware ausprobieren kann.

@@ -52,6 +52,7 @@ schreiender-wecker/
 │   ├── include/config.h       Verdrahtung und Werkseinstellungen
 │   ├── include/dial_bg.h      Zifferblatt-Bild (generiert)
 │   ├── include/dial_layout.h  Positionen der animierten Teile (generiert)
+│   ├── include/scream_sample.h  Original-Schrei als μ-Law (generiert, nur privat, siehe unten)
 │   ├── src/main.cpp           Ablauf, Uhrzeit, Weckzeiten, Animationen
 │   ├── src/settings.cpp/.h    Laufzeit-Einstellungen im Flash (NVS)
 │   ├── src/web.cpp/.h         Webserver, mDNS, REST-API, Firmware-Update
@@ -67,6 +68,7 @@ schreiender-wecker/
 │   ├── druckteile/            jedes Teil einzeln: 3MF + STL + Vorschau, druckfertig ausgerichtet
 │   └── stl_druckausrichtung.py  erzeugt die Druckteile aus einem Fusion-Export
 ├── tools/make_dial.py         erzeugt Zifferblatt, Layout, Vorschau und Simulator-Bild
+├── tools/make_scream.py       macht aus einer eigenen Schrei-Aufnahme die Firmware-Datei
 └── docs/
     ├── ANLEITUNG.md           ausführliche Bau- und Funktionsanleitung
     ├── simulator.html         Vorschau im Browser (Animation + Ton)
@@ -99,6 +101,11 @@ pio run -e ota -t upload
 
 Eigener Code, Zifferblatt-Generator und 3D-Modelle stehen unter der [MIT-Lizenz](LICENSE). Der Display-Treiber in
 `firmware/lib/Arduino_GC9B72` ist ebenfalls MIT-lizenziert (© MaliosDark, siehe dortige `LICENSE`).
+
+**Ausnahme:** `firmware/include/scream_sample.h` enthält einen Ausschnitt aus dem Hörspiel. Er ist urheberrechtlich
+geschützt, fällt nicht unter die MIT-Lizenz und ist nur für den privaten Gebrauch bestimmt. Vor einer Veröffentlichung
+des Repositorys muss die Datei entfernt werden, auch aus der Git-Historie. Ohne sie nutzt die Firmware automatisch den
+synthetischen Schrei.
 
 Dies ist ein privates, nicht-kommerzielles Fan-Projekt. *Die drei ???* ist eine Marke der jeweiligen Rechteinhaber.
 Das Zifferblatt ist eine eigene, prozedural gezeichnete Nachempfindung im Stil des Covers und enthält kein
