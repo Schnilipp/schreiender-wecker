@@ -50,6 +50,11 @@ label.row>select,label.row>input:not([type=checkbox]){min-width:0;max-width:62%}
 .toast.show{opacity:1}
 .bar{height:10px;background:var(--in);border-radius:99px;overflow:hidden}.bar>div{height:100%;width:0;background:var(--acc);transition:width .2s}
 .tab{display:none}.tab.on{display:block}
+.quick{margin:6px 0 4px}.quick button.b{padding:6px 11px;font-size:14px}.quick button.on{background:var(--acc);color:#fff}
+.pill.tmr{color:#fff;cursor:pointer}
+.run .clock{font-size:60px}
+.dur{white-space:nowrap}.dur input[type=number]{width:72px}
+@media (max-width:560px){header{padding:14px 10px 0}nav{gap:0}nav button{padding:10px 7px;font-size:14px}.run .clock{font-size:48px}}
 .help h3{font-size:15px;margin:18px 0 6px}.help p,.help li{color:var(--fg)}.help code{background:var(--in);padding:1px 5px;border-radius:4px}
 a{color:var(--acc)}
 code{word-break:break-all}input[type=file]{max-width:100%}
@@ -60,6 +65,7 @@ code{word-break:break-all}input[type=file]{max-width:100%}
   <h1><span class="dot"></span>Der seltsame Wecker</h1>
   <nav>
     <button data-tab="home" class="on">Übersicht</button>
+    <button data-tab="timer">Timer</button>
     <button data-tab="set">Einstellungen</button>
     <button data-tab="upd">Update</button>
     <button data-tab="help">Anleitung</button>
@@ -90,6 +96,54 @@ code{word-break:break-all}input[type=file]{max-width:100%}
   <div class="card">
     <h2>Gerät</h2>
     <div class="grid" id="info"></div>
+  </div>
+</section>
+
+<!-- ============================ Timer -->
+<section class="tab" id="tab-timer">
+  <div class="card run" id="runCard" style="display:none">
+    <h2 id="runTitle">Timer</h2>
+    <div class="clock" id="runClock">00:00</div>
+    <div class="date" id="runSub">&nbsp;</div>
+    <div class="bar" style="margin:12px 0"><div id="runBar"></div></div>
+    <div class="btns">
+      <button class="b p" id="btnPause">Pause</button>
+      <button class="b" id="btnSkip">Phase überspringen</button>
+      <button class="b" id="btnTStop">Beenden</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Timer</h2>
+    <label class="row"><span>Dauer</span><span class="dur"><input type="number" id="tMin" min="0" max="720"> min
+      <input type="number" id="tSec" min="0" max="59"> s</span></label>
+    <div class="btns quick" id="tQuick"></div>
+    <label class="row"><span>Wenn die Zeit um ist</span><select id="timerSound" class="snd"></select></label>
+    <div class="btns" style="margin-top:8px"><button class="b p" id="btnTimerStart">Timer starten</button></div>
+  </div>
+
+  <div class="card">
+    <h2>Pomodoro</h2>
+    <p class="hint" style="margin-top:0">Konzentriert arbeiten und Pause machen im Wechsel. Verhältnis wählen oder frei einstellen.</p>
+    <div class="btns quick" id="pPresets"></div>
+    <label class="row"><span>Arbeitsphase</span><span><input type="number" id="pomoWork" min="1" max="180"> min</span></label>
+    <label class="row"><span>Pause</span><span><input type="number" id="pomoBreak" min="1" max="120"> min</span></label>
+    <label class="row"><span>Runden<br><small>Anzahl Arbeitsphasen, 0 = endlos</small></span><input type="number" id="pomoRounds" min="0" max="20"></label>
+    <label class="row"><span>Arbeitsphase vorbei<br><small>die Pause beginnt</small></span><select id="pomoWorkEndSound" class="snd"></select></label>
+    <label class="row"><span>Pause vorbei<br><small>weiter geht’s</small></span><select id="pomoBreakEndSound" class="snd"></select></label>
+    <label class="row"><span>Alle Runden geschafft</span><select id="pomoDoneSound" class="snd"></select></label>
+    <div class="btns" style="margin-top:8px"><button class="b p" id="btnPomoStart">Pomodoro starten</button><small id="pomoSum"></small></div>
+  </div>
+
+  <div class="card">
+    <h2>Signale</h2>
+    <label class="row"><span>Schreidauer bei Timer und Pomodoro</span><span><input type="number" id="signalScreamSecs" min="1" max="60"> s</span></label>
+    <div class="btns" style="margin-top:8px">
+      <button class="b" id="btnChime">Sanften Ton anhören</button>
+      <button class="b" id="btnSigScream">Schrei anhören</button>
+    </div>
+    <p class="hint">Alles auf dieser Seite wird sofort gespeichert, ohne „Speichern“. Die Lautstärke stellst du in der
+      Übersicht ein.</p>
   </div>
 </section>
 
@@ -215,11 +269,32 @@ code{word-break:break-all}input[type=file]{max-width:100%}
     <p>Mit Lautsprecher kann der Wecker die Original-Aufnahme des Schreis abspielen (sofern beim Bauen der Firmware
       vorhanden) oder einen synthetischen Schrei erzeugen. Die Aufnahme baut sich einmal auf, danach wiederholt sich
       der kreischende Teil, bis der Weckruf endet oder du „Stopp“ drückst.</p>
+    <h3>Timer</h3>
+    <p>Im Reiter „Timer“ die Dauer einstellen (Minuten und Sekunden oder Schnellwahl) und „Timer starten“ drücken. Auf
+      dem Display erscheint innen am Minutenkranz ein bernsteinfarbener Ring. Er zeigt die Restzeit und wird im
+      Uhrzeigersinn kürzer, bis er bei 12 Uhr verschwindet. Dann kommt das gewählte Signal.</p>
+    <h3>Pomodoro</h3>
+    <p>Arbeiten und Pause im Wechsel, z.B. 25/5, 40/10 oder 50/10 (Minuten Arbeit / Minuten Pause), oder frei
+      eingestellt. „Runden“ ist die Zahl der Arbeitsphasen; nach der letzten gibt es keine Pause mehr, 0 läuft endlos.
+      Für jeden Übergang wählst du das Signal einzeln. Der Ring ist <b>rot</b> während der Arbeit und <b>grün</b> in
+      der Pause. „Phase überspringen“ wechselt sofort und ohne Signal. Geänderte Zeiten gelten ab der nächsten Phase.</p>
+    <h3>Signale</h3>
+    <ul>
+      <li><b>Schrei</b>: wie beim Wecken. Die Dauer stellst du unter „Signale“ ein.</li>
+      <li><b>sanfter Ton</b>: ein weicher Gong aus drei Tönen (ca. 3 s), leiser als der Schrei. Der Wecker schaut dich
+        dabei an und staunt. Mit Piezo-Summer sind es drei kurze, leise Töne.</li>
+      <li><b>still</b>: kein Ton. Nur der Ring wechselt und der Wecker blinzelt.</li>
+    </ul>
+    <p>„Pause“ hält die Zeit an, der Ring wird blass. Timer und Pomodoro laufen auch ohne WLAN, ohne Uhrzeit und in der
+      Schlafenszeit (dann leuchtet das Display für ein Signal kurz hell). Nach einem Neustart oder Stromausfall ist ein
+      laufender Timer weg, die Einstellungen bleiben gespeichert. Ein laufender Timer erscheint in der Übersicht oben
+      als farbiges Feld; ein Klick darauf öffnet den Reiter „Timer“.</p>
     <h3>Testen und Lautstärke</h3>
     <p>„Jetzt schreien lassen“ in der Übersicht löst den Schrei sofort für die eingestellte Dauer aus. So prüfst du
       Animation und Ton.</p>
     <p>Der Lautstärke-Regler (Übersicht und Einstellungen) wirkt sofort, auch während der Wecker schreit, und wird
-      beim Loslassen gespeichert, ohne „Speichern“. Er gilt für Weckruf, Stundenschrei und Test. Mit Lautsprecher ist
+      beim Loslassen gespeichert, ohne „Speichern“. Er gilt für alle Töne: Weckruf, Stundenschrei, Test, Timer und
+      Pomodoro (der sanfte Ton bleibt dabei immer leiser als der Schrei). Mit Lautsprecher ist
       er fein abgestuft. Beim Piezo-Summer wird der Ton über das Tastverhältnis leiser, das klingt etwas dünner.
       0 % schaltet den Ton ganz ab, die Animation läuft weiter.</p>
     <h3>Erweiterte Einstellungen</h3>
@@ -302,6 +377,7 @@ function renderStatus() {
   if (s.screaming) pills.push(`<span class="pill red">schreit gerade</span>`);
   if (s.night) pills.push(`<span class="pill">Schlafenszeit</span>`);
   pills.push(`<span class="pill">${["kein Ton","Piezo","Lautsprecher"][s.soundMode] || ""}</span>`);
+  if (s.timer && s.timer.mode) pills.push(`<span class="pill tmr" id="tpill" title="zum Timer"></span>`);
   $("#pills").innerHTML = pills.join("");
   $("#next").textContent = s.nextAlarm ? "Nächster Weckruf: " + s.nextAlarm : "Kein Weckruf geplant";
   $("#timeHint").style.display = s.timeValid ? "none" : "block";
@@ -317,6 +393,8 @@ function renderStatus() {
   // Ortszeit des Weckers als Felder [J,M,T,h,m,s] -> als UTC-Zeitstempel weiterzaehlen
   const L = s.local || [1970, 1, 1, 0, 0, 0];
   clockBase = { ms: Date.UTC(L[0], L[1] - 1, L[2], L[3], L[4], L[5]), at: Date.now(), valid: s.timeValid };
+  const tp = $("#tpill"); if (tp) tp.onclick = () => { showTab("timer"); history.replaceState(null, "", "#timer"); };
+  setTimerInfo(s.timer);
 }
 function tickClock() {
   if (!clockBase) return;
@@ -353,6 +431,86 @@ document.querySelectorAll("input.vol").forEach(el => {
   el.addEventListener("input", () => { showVol(el.value); sendVol(+el.value, false); });
   el.addEventListener("change", () => sendVol(+el.value, true));
 });
+
+// ---------- Timer und Pomodoro
+// Felder dieser Seite werden sofort (gebündelt) über /api/config gespeichert,
+// gestartet/gesteuert wird über /api/timer. Der Countdown läuft lokal weiter.
+const SND = [["2", "Schrei"], ["1", "sanfter Ton"], ["0", "still (nur Anzeige)"]];
+const TFIELDS = ["timerSound", "pomoWork", "pomoBreak", "pomoRounds", "pomoWorkEndSound", "pomoBreakEndSound", "pomoDoneSound", "signalScreamSecs"];
+const PRESETS = [[25, 5], [40, 10], [50, 10], [90, 20]];
+const QUICK = [1, 3, 5, 10, 15, 20, 30, 45, 60];
+const TCOL = { timer: "#e0a020", work: "var(--acc)", brk: "var(--ok)" };
+let tBase = null, tSaveH = null, tPending = {};
+const pad2 = n => String(n).padStart(2, "0");
+const fmtMS = ms => { const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ":" + pad2(m) : pad2(m)) + ":" + pad2(s % 60); };
+const fmtDur = min => { const h = Math.floor(min / 60), m = min % 60; return h ? h + " h" + (m ? " " + m + " min" : "") : m + " min"; };
+
+document.querySelectorAll("select.snd").forEach(el => el.innerHTML = SND.map(([v, t]) => `<option value="${v}">${t}</option>`).join(""));
+$("#tQuick").innerHTML = QUICK.map(m => `<button class="b" data-m="${m}">${m} min</button>`).join("");
+$("#pPresets").innerHTML = PRESETS.map(([w, b]) => `<button class="b" data-w="${w}" data-b="${b}">${w} / ${b}</button>`).join("");
+
+function clampInput(el) { const v = Math.min(+el.max, Math.max(+el.min, Math.round(+el.value || 0))); el.value = v; return v; }
+function timerSecs() { return Math.min(43200, Math.max(1, (+$("#tMin").value || 0) * 60 + (+$("#tSec").value || 0))); }
+function showTimerSecs(s) { $("#tMin").value = Math.floor(s / 60); $("#tSec").value = s % 60; }
+function fillTimerForm() { TFIELDS.forEach(k => $("#" + k).value = cfg[k]); showTimerSecs(cfg.timerSeconds); pomoSummary(); }
+function pomoSummary() {
+  const w = +$("#pomoWork").value || 0, b = +$("#pomoBreak").value || 0, r = +$("#pomoRounds").value || 0;
+  $("#pomoSum").textContent = r ? `${r} × ${w} min Arbeit, ${r - 1} × ${b} min Pause = ${fmtDur(r * w + (r - 1) * b)}`
+    : `${w} min Arbeit / ${b} min Pause im Wechsel, bis du beendest`;
+  document.querySelectorAll("#pPresets button").forEach(x => x.classList.toggle("on", +x.dataset.w === w && +x.dataset.b === b));
+}
+function tSave(obj) { Object.assign(tPending, obj); if (cfg) Object.assign(cfg, obj); clearTimeout(tSaveH); tSaveH = setTimeout(tFlush, 400); }
+async function tFlush() {
+  clearTimeout(tSaveH);
+  const body = tPending; tPending = {};
+  if (!Object.keys(body).length) return;
+  try { await post("/api/config", body); } catch (e) { toast("Nicht gespeichert: " + e.message); }
+}
+TFIELDS.forEach(k => $("#" + k).addEventListener("change", e => { tSave({ [k]: e.target.tagName === "SELECT" ? +e.target.value : clampInput(e.target) }); pomoSummary(); }));
+["pomoWork", "pomoBreak", "pomoRounds"].forEach(k => $("#" + k).addEventListener("input", pomoSummary));
+$("#tMin").onchange = $("#tSec").onchange = () => { const s = timerSecs(); showTimerSecs(s); tSave({ timerSeconds: s }); };
+$("#tQuick").onclick = e => { const m = +e.target.dataset.m; if (!m) return; showTimerSecs(m * 60); tSave({ timerSeconds: m * 60 }); };
+$("#pPresets").onclick = e => { const d = e.target.dataset; if (!d.w) return; $("#pomoWork").value = d.w; $("#pomoBreak").value = d.b; tSave({ pomoWork: +d.w, pomoBreak: +d.b }); pomoSummary(); };
+
+const tRunning = () => tBase && tBase.info && tBase.info.mode > 0;
+async function tAction(body, msg) {
+  await tFlush();
+  try { setTimerInfo(await post("/api/timer", body)); if (msg) toast(msg); } catch (e) { toast("Fehler: " + e.message); }
+}
+$("#btnTimerStart").onclick = () => {
+  if (tRunning() && !confirm("Es läuft schon ein Timer oder Pomodoro. Ersetzen?")) return;
+  const s = timerSecs(); if (cfg) cfg.timerSeconds = s;
+  tAction({ action: "timer", seconds: s }, "Timer läuft: " + fmtMS(s * 1000));
+};
+$("#btnPomoStart").onclick = () => {
+  if (tRunning() && !confirm("Es läuft schon ein Timer oder Pomodoro. Ersetzen?")) return;
+  tAction({ action: "pomodoro" }, "Pomodoro läuft, los geht’s!");
+};
+$("#btnPause").onclick = () => tAction({ action: tBase.info.paused ? "resume" : "pause" });
+$("#btnSkip").onclick = () => tAction({ action: "skip" });
+$("#btnTStop").onclick = () => confirm("Timer beenden?") && tAction({ action: "stop" }, "Beendet");
+$("#btnChime").onclick = async () => { await post("/api/chime"); toast(status && status.soundMode ? "Ding … dong … ding" : "Tonausgabe ist aus, nur das Gesicht reagiert"); };
+$("#btnSigScream").onclick = async () => { const s = +$("#signalScreamSecs").value || 5; await post("/api/scream", { seconds: s }); toast("AAAAHHH! " + s + " s"); };
+
+function setTimerInfo(info) { tBase = info ? { info, at: Date.now() } : null; tickTimer(); }
+function tickTimer() {
+  const t = tBase && tBase.info, pill = $("#tpill");
+  if (!t || !t.mode) { $("#runCard").style.display = "none"; return; }
+  const rem = t.paused ? t.remaining : Math.max(0, t.remaining - (Date.now() - tBase.at));
+  const kind = t.mode === 1 ? "timer" : (t.phase === 2 ? "brk" : "work");
+  const title = { timer: "Timer", work: "Arbeitsphase", brk: "Pause" }[kind];
+  $("#runCard").style.display = "block";
+  $("#runTitle").textContent = title + (t.paused ? " (pausiert)" : "");
+  $("#runClock").textContent = fmtMS(rem);
+  $("#runSub").textContent = t.mode === 2 ? `Runde ${t.round}${t.rounds ? " von " + t.rounds : ""}` : `von ${fmtMS(t.total)}`;
+  $("#runBar").style.width = (t.total ? 100 * (t.total - rem) / t.total : 0) + "%";
+  $("#runBar").style.background = TCOL[kind];
+  $("#btnPause").textContent = t.paused ? "Weiter" : "Pause";
+  $("#btnSkip").style.display = t.mode === 2 ? "" : "none";
+  if (pill) { pill.textContent = title + " " + fmtMS(rem) + (t.paused ? " ⏸" : ""); pill.style.background = TCOL[kind]; }
+  // Phase vorbei: kurz danach den neuen Stand vom Wecker holen
+  if (rem === 0 && !t.paused && !tBase.asked) { tBase.asked = true; setTimeout(loadStatus, 700); }
+}
 
 // ---------- Einstellungen
 function tzFill() {
@@ -458,9 +616,9 @@ $("#btnUpload").onclick = () => {
 tzFill();
 (async () => {
   await loadStatus();
-  try { cfg = await api("/api/config"); fillForm(); } catch (e) { toast("Einstellungen konnten nicht geladen werden"); }
+  try { cfg = await api("/api/config"); fillForm(); fillTimerForm(); } catch (e) { toast("Einstellungen konnten nicht geladen werden"); }
   setInterval(loadStatus, 5000);
-  setInterval(tickClock, 250);
+  setInterval(() => { tickClock(); tickTimer(); }, 250);
 })();
 </script>
 </body>

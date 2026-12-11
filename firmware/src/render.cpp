@@ -159,6 +159,72 @@ void fillConvex(Canvas &c, const float *xy, int n, uint16_t color) {
   }
 }
 
+// Liegt P (relativ zum Mittelpunkt, Q4) im Uhrzeigersinn hoechstens beim Winkel des
+// Einheitsvektors D (Q12)? big = Winkel > pi. Bildschirm-y zeigt nach unten.
+static inline bool upToAngle(int32_t dx, int32_t dy, int32_t Dx, int32_t Dy, bool big) {
+  int32_t cpd = dx * Dy - dy * Dx;  // > 0: D liegt im Uhrzeigersinn hinter P
+  return big ? !(cpd < 0 && dx < 0) : (dx >= 0 && cpd >= 0);
+}
+
+// Abdeckung 0..16 an einer radialen Bogenkante (Winkel mit Einheitsvektor D).
+// startEdge: der Bogen liegt im Uhrzeigersinn hinter der Kante, sonst davor.
+static inline int edgeCov(int32_t dx, int32_t dy, int32_t Dx, int32_t Dy, bool big, bool startEdge) {
+  int32_t dot = dx * Dx + dy * Dy;
+  int32_t s = (Dx * dy - Dy * dx) >> 12;  // Abstand zur Kante in Q4, > 0 = im Uhrzeigersinn dahinter
+  if (dot > 0 && s > -HALF && s < HALF) return startEdge ? HALF + s : HALF - s;  // geglaettet
+  bool before = upToAngle(dx, dy, Dx, Dy, big);
+  return (startEdge ? !before : before) ? 16 : 0;
+}
+
+void fillRingArc(Canvas &c, float fcx, float fcy, float rMid, float hw, float a0, float a1, uint16_t color) {
+  const float TWO_PI_F = 2.f * (float)M_PI;
+  if (a1 <= a0 || hw <= 0.f) return;
+  const float ro = rMid + hw, ri = rMid - hw;
+  int x0 = (int)floorf(fcx - ro - 1), x1 = (int)ceilf(fcx + ro + 1);
+  int y0 = (int)floorf(fcy - ro - 1), y1 = (int)ceilf(fcy + ro + 1);
+  if (!clipBox(c, x0, y0, x1, y1)) return;
+  {
+    // Bereich liegt ganz im Innenloch (Augen, Mund, Zahnraeder)? -> sofort fertig
+    const float fx = fmaxf(fabsf(x0 - fcx), fabsf(x1 - fcx)), fy = fmaxf(fabsf(y0 - fcy), fabsf(y1 - fcy));
+    if (ri > 1.f && fx * fx + fy * fy < (ri - 1.f) * (ri - 1.f)) return;
+  }
+  const bool test0 = a0 > 0.f, test1 = a1 < TWO_PI_F;
+  const int32_t d0x = (int32_t)lroundf(sinf(a0) * 4096.f), d0y = (int32_t)lroundf(-cosf(a0) * 4096.f);
+  const int32_t d1x = (int32_t)lroundf(sinf(a1) * 4096.f), d1y = (int32_t)lroundf(-cosf(a1) * 4096.f);
+  const bool big0 = a0 > (float)M_PI, big1 = a1 > (float)M_PI;
+  const int32_t cx = toQ(fcx), cy = toQ(fcy);
+  const int32_t rqo = toQ(ro), rqi = imax(toQ(ri), 1);
+  const int32_t in2o = (rqo - HALF) * (rqo - HALF), out2o = (rqo + HALF) * (rqo + HALF);
+  const int32_t in2i = (rqi - HALF) > 0 ? (rqi - HALF) * (rqi - HALF) : 0, out2i = (rqi + HALF) * (rqi + HALF);
+  const float rOut = ro + 1.f, rIn = ri - 1.f;
+
+  for (int y = y0; y < y1; y++) {
+    // pro Zeile nur die beiden Spannen, die den Ring schneiden (Innenloch ueberspringen)
+    const float fy = y + 0.5f - fcy;
+    if (fabsf(fy) >= rOut) continue;
+    const float xo = sqrtf(rOut * rOut - fy * fy);
+    const float xi = (rIn > 0.f && fabsf(fy) < rIn) ? sqrtf(rIn * rIn - fy * fy) : 0.f;
+    const int32_t dy = y * Q + HALF - cy;
+    for (int side = 0; side < (xi > 0.f ? 2 : 1); side++) {
+      int sx0, sx1;
+      if (xi <= 0.f) sx0 = (int)floorf(fcx - xo), sx1 = (int)ceilf(fcx + xo);
+      else if (side == 0) sx0 = (int)floorf(fcx - xo), sx1 = (int)ceilf(fcx - xi);
+      else sx0 = (int)floorf(fcx + xi), sx1 = (int)ceilf(fcx + xo);
+      sx0 = imax(sx0, x0);
+      sx1 = imin(sx1, x1);
+      for (int x = sx0; x < sx1; x++) {
+        const int32_t dx = x * Q + HALF - cx;
+        const int32_t d2 = dx * dx + dy * dy;
+        int cov = circleCov(d2, rqo, in2o, out2o) - circleCov(d2, rqi, in2i, out2i);
+        if (cov <= 0) continue;
+        if (test0) cov = imin(cov, edgeCov(dx, dy, d0x, d0y, big0, true));
+        if (test1 && cov > 0) cov = imin(cov, edgeCov(dx, dy, d1x, d1y, big1, false));
+        plot(c, x, y, color, cov);
+      }
+    }
+  }
+}
+
 static void gearTooth(Canvas &c, float cx, float cy, float ca, float sa, float r0, float r1,
                       float hw0, float hw1, float grow, uint16_t color) {
   float local[8] = {r0, -hw0 - grow, r1 + grow, -hw1 - grow, r1 + grow, hw1 + grow, r0, hw0 + grow};

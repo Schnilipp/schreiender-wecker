@@ -35,6 +35,8 @@ Firmware, Zifferblatt und Gehäuse funktionieren, damit du alles selbst anpassen
 * Der **ESP32‑C3** holt die Uhrzeit aus dem Internet, berechnet die Animationen und zeichnet das Zifferblatt.
 * Das **Display** zeigt Zifferblatt, Zeiger, Augen, Mund und Zahnräder.
 * Zur Weckzeit **schreit** der Wecker. Mit Lautsprecher oder Summer ist das auch zu hören, ohne Ton nur zu sehen.
+* Als **Timer** und **Pomodoro-Uhr** (z.B. 25/5, 40/10, 50/10 oder frei) zeigt er die Restzeit als farbigen Ring
+  und meldet sich am Ende mit Schrei, einem sanften Gong oder still.
 * Alles Einstellbare (Zeitzone, Weckzeiten, Schlafenszeit, Helligkeit, Ton, Drehung, ...) erledigst du im
   **Webinterface** im Browser, ebenso Test-Schrei und Firmware-Updates.
 * Strom kommt über ein normales USB‑C-Netzteil (5 V, mind. 1 A). Das Kabel läuft unsichtbar hinten aus dem Gehäuse,
@@ -192,6 +194,34 @@ IP-Adresse aus dem Router oder aus der seriellen Ausgabe (`pio device monitor`) 
 * **„Jetzt schreien lassen“** für eine wählbare Dauer, **„Stopp“** beendet jeden Schrei sofort
 * ohne Internet: „Uhrzeit von diesem Gerät übernehmen“ stellt die Uhr nach Handy oder PC
 * Geräteinfos: IP-Adresse, WLAN und Signalstärke, Laufzeit, freier Speicher, Firmware-Version
+* **Lautstärke**-Regler direkt beim Test-Schrei: wirkt sofort, auch mitten im Schrei, und wird beim Loslassen
+  gespeichert
+* läuft ein Timer oder Pomodoro, zeigt ein farbiges Feld oben Phase und Restzeit (Klick öffnet den Reiter „Timer“)
+
+**Timer**
+
+![Webinterface: Übersicht und Timer](webinterface_timer.png)
+
+| Bereich | Bedeutung | Werkseinstellung |
+|---|---|---|
+| Timer | Dauer in Minuten und Sekunden (bis 12 h) oder Schnellwahl 1–60 min, Signal am Ende | 10 min, Schrei |
+| Pomodoro | Verhältnis 25/5, 40/10, 50/10, 90/20 oder frei: Arbeitsphase 1–180 min, Pause 1–120 min | 25/5 |
+| Runden | Anzahl Arbeitsphasen (nach der letzten keine Pause mehr), 0 = endlos | 4 |
+| Signal je Übergang | Arbeitsphase vorbei, Pause vorbei, alle Runden geschafft: je **Schrei**, **sanfter Ton** oder **still** | Schrei, sanfter Ton, Schrei |
+| Schreidauer | Länge des Schreis bei Timer und Pomodoro | 5 s |
+| Laufend | Countdown, Fortschrittsbalken, **Pause/Weiter**, **Phase überspringen** (ohne Signal), **Beenden** | |
+
+Alles auf diesem Reiter wird sofort gespeichert, ohne „Speichern“. „Sanften Ton anhören“ und „Schrei anhören“
+spielen die Signale zum Ausprobieren ab. Geänderte Zeiten gelten ab der nächsten Phase. Timer und Pomodoro laufen
+mit der internen Zeitbasis, also auch ohne WLAN, ohne Uhrzeit und in der Schlafenszeit. Ein laufender Timer übersteht
+keinen Neustart.
+
+Auf dem Display erscheint innen am Minutenkranz ein **Fortschrittsring**. Er zeigt die Restzeit der Phase und wird im
+Uhrzeigersinn kürzer, bis er bei 12 Uhr verschwindet. Rot = Arbeitsphase, grün = Pause, bernstein = Timer, blass =
+pausiert. Beim sanften Ton schaut der Wecker dich an und macht staunend „Oh“; bei „still“ blinzelt er nur.
+
+![Fortschrittsring](timer_ring.png)
+
 
 **Einstellungen, Grundstufe** (immer sichtbar)
 
@@ -287,6 +317,7 @@ oder 10:30) ansetzen und den Ring vorsichtig heraushebeln. Die Nasen sind schrä
 | Uhrzeit um 1 h falsch | Zeitzone im Webinterface prüfen. |
 | Kein Ton | Webinterface → erweitert → Tonausgabe passend wählen und neu starten. Beim MAX98357A VIN an 5V (nicht 3V3), Lautsprecher an der Klemme. |
 | Ton verzerrt oder zu laut | Lautstärke im Webinterface verringern (Übersicht → Schrei testen). |
+| Timer nach Stromausfall weg | Gewollt: laufende Timer werden nicht gespeichert, nur ihre Einstellungen. Einfach neu starten. |
 | `seltsamer-wecker.local` nicht erreichbar | Gleiches WLAN? Android: IP-Adresse statt `.local` nehmen. Gerätename geändert? Dann `http://<neuer-name>.local`. |
 | Passwort vergessen | Per USB neu flashen und dabei den Speicher löschen: `pio run -t erase` und danach `pio run -t upload` (WLAN muss neu eingerichtet werden). |
 | Update im Browser schlägt fehl | Richtige Datei (`firmware.bin`, nicht `bootloader.bin`)? Wurde einmal per USB mit der aktuellen `platformio.ini` geflasht (Partitionen)? |
@@ -313,7 +344,8 @@ soll, zeigt vorab auch der [Simulator](simulator.html) im Browser.
 | [`scripts/embed_web.py`](../firmware/scripts/embed_web.py) | packt die Webseite beim Build gzip-komprimiert in `include/webpage.h` |
 | [`web/mock_server.py`](../firmware/web/mock_server.py) | Test-Server: Webinterface ohne Hardware ausprobieren |
 | [`src/render.cpp`](../firmware/src/render.cpp) | kleiner Software-Rasterizer mit Kantenglättung |
-| [`src/sound.cpp`](../firmware/src/sound.cpp) | Ton: Piezo per PWM oder synthetischer Schrei per I2S |
+| [`src/timer.cpp`](../firmware/src/timer.cpp) | Timer und Pomodoro: Phasen, Pause, Signale am Phasenende |
+| [`src/sound.cpp`](../firmware/src/sound.cpp) | Ton: Piezo per PWM oder per I2S Original-Schrei, synthetischer Schrei und sanfter Gong |
 | [`include/config.h`](../firmware/include/config.h) | Verdrahtung und Werkseinstellungen |
 | [`include/dial_bg.h`](../firmware/include/dial_bg.h) | Zifferblatt-Bild (generiert, 360×360 RGB565) |
 | [`include/dial_layout.h`](../firmware/include/dial_layout.h) | Positionen von Augen, Mund, Zahnrädern (generiert) |
@@ -324,7 +356,8 @@ ESP32‑C3. Deshalb:
 
 1. Das unbewegliche Zifferblatt liegt fertig gerendert im **Flash** (`dial_bg.h`).
 2. Pro Frame (bis 30 fps) werden nur die **Bereiche neu berechnet, die sich bewegen**: die beiden Augen, der Mund,
-   die vier Zahnräder und, wenn sich die Minute ändert, der Bereich der Zeiger.
+   die vier Zahnräder und, wenn sich die Minute ändert, der Bereich der Zeiger. Beim Timer-Ring nur das kleine
+   Stück, um das er gerade kürzer geworden ist (etwa 1 Pixel Umfang pro Schritt).
 3. Jeder Bereich wird in **Streifen zu 24 Zeilen** (17 KB Puffer) zerlegt: Hintergrund aus dem Flash kopieren,
    alle beweglichen Teile darüberzeichnen, Streifen per SPI ans Display schicken. Weil immer die ganze Szene in den
    Streifen gezeichnet wird, liegen Zeiger korrekt über Augen und Mund.
@@ -332,7 +365,8 @@ ESP32‑C3. Deshalb:
 **Rasterizer.** Der ESP32‑C3 hat keine Gleitkomma-Einheit. Der Renderer rechnet pro Pixel nur mit Ganzzahlen
 (Festkomma 1/16 Pixel). Kreise, „Kapseln“ (Zeiger) und konvexe Polygone (Zähne, Zahnradzähne) bekommen über den
 Abstand zur Kante eine weiche Kante (Anti-Aliasing). Für die Zahnräder setzt `drawGear()` Zähne, Kontur und Speichenlöcher
-aus diesen Grundformen zusammen.
+aus diesen Grundformen zusammen. Der Timer-Ring (`fillRingArc()`) prüft den Winkel ohne Trigonometrie über
+Kreuzprodukte und rechnet pro Bildzeile nur die zwei Abschnitte, die den Ring schneiden.
 
 **Animationen** (in `updateAnim()`):
 
@@ -342,6 +376,7 @@ aus diesen Grundformen zusammen.
 * **Zahnräder:** Paare greifen ineinander. Die Drehzahl ist so gewählt, dass die Umfangsgeschwindigkeit gleich ist
   (kleines Rad dreht schneller, gegenläufig).
 * **Schrei:** Mund weit auf, Gesicht wackelt zufällig, Pupillen werden klein, Zahnräder rasen.
+* **Sanfter Ton:** Blick geradeaus zum Betrachter, Mund halb offen („Oh“), Zahnräder etwas schneller, ca. 3 s.
 * **Nacht:** Helligkeit herunter, Augen fast geschlossen, Mund kaum offen, Zahnräder langsam. Ein Schrei weckt ihn
   trotzdem auf.
 * **Ohne Uhrzeit:** Die Augen pendeln suchend links und rechts.
@@ -355,17 +390,24 @@ Wecker einmal eine gültige Zeit, läuft die interne Uhr weiter, auch wenn das W
 **Weckzeiten.** Einmal pro Minutenwechsel prüft `checkAlarms()` alle Weckzeiten (Uhrzeit + Wochentag) und den
 Stundenschrei. Direkt nach dem Start wird bewusst nichts nachträglich ausgelöst.
 
+**Timer und Pomodoro.** `timer.cpp` rechnet mit `millis()` (Ende der Phase als Zeitpunkt, beim Pausieren die
+Restzeit). Ist eine Phase vorbei, ruft es `appSignal()` mit dem eingestellten Signal auf und startet die nächste
+Phase: Arbeit → Pause → Arbeit … Nach der letzten Arbeitsphase (Runden ≠ 0) ist Schluss. Die Phasenlängen werden
+erst beim Phasenwechsel aus den Einstellungen gelesen. `main.cpp` macht aus dem Zustand den Fortschrittsring.
+
 **Webinterface.** Startet, sobald das WLAN verbunden und das Einrichtungsportal geschlossen ist. `web.cpp` meldet
 den Wecker per mDNS als `<gerätename>.local` an und liefert die gzip-komprimierte Seite aus (ca. 10 KB). Die Seite
 spricht über eine kleine JSON-API mit dem Wecker:
 
 | Methode | Pfad | Zweck |
 |---|---|---|
-| GET | `/api/status` | Uhrzeit, Status, nächster Weckruf, Geräteinfos |
+| GET | `/api/status` | Uhrzeit, Status, nächster Weckruf, Geräteinfos, Timer (`timer`: mode, phase, paused, remaining, total, round, rounds) |
 | GET / POST | `/api/config` | Einstellungen lesen / ändern (nur geänderte Felder nötig) |
 | POST | `/api/volume` `{"volume":60,"save":true}` | Lautstärke sofort setzen; `save` speichert sie zusätzlich dauerhaft |
 | POST | `/api/scream` `{"seconds":5}` | Schrei auslösen |
 | POST | `/api/stop` | Schrei beenden |
+| POST | `/api/timer` `{"action":"timer","seconds":600}` | Timer starten; weitere Aktionen: `pomodoro`, `pause`, `resume`, `skip`, `stop` |
+| POST | `/api/chime` | sanften Ton abspielen |
 | POST | `/api/time` `{"epoch":…}` | Uhrzeit manuell setzen |
 | POST | `/api/restart`, `/api/factory`, `/api/wifireset` | Neustart, Werkseinstellungen, WLAN vergessen |
 | POST | `/update` (multipart) | Firmware-Upload |
@@ -387,6 +429,16 @@ synthetischen Schrei ein.
 Stimmen (Sägezahn und Rechteck), deren Tonhöhe zwischen ca. 550 und 1400 Hz heult, mit schnellem Vibrato, etwas
 Rauschen und einer kurzen „Atempause“ alle 0,9 s. Eine Hüllkurve blendet ein und aus. Die Daten gehen ohne Warten in den
 DMA-Puffer, damit die Animation nicht ruckelt.
+
+*Sanfter Ton (Gong):* drei weiche Glockentöne C5, E5 und G5 im Abstand von 0,28 s. Jeder hat 5 ms Anschlag, einen
+Grundton und eine leise Oktave, die schneller abklingt (Zeitkonstanten 0,45 s und 0,16 s). Gesamtlänge ca. 2,8 s,
+Spitze bei 75 % Lautstärke ca. −9 dBFS, also deutlich leiser als der Schrei. Berechnet wird er nur mit Ganzzahlen
+(Sinustabelle mit Interpolation, Hüllkurven in Q30). Ein Schrei hat immer Vorrang. Mit Piezo sind es drei kurze,
+leise Töne (C6, E6, G6) mit kleinem Tastverhältnis.
+
+*Lautstärke:* Regler 0–100 % mit Kurve nach Gehör (Verstärkung = Regler², 50 % ≈ −12 dB). Beim Lautsprecher
+gleitet eine Änderung in ca. 20 ms auf den neuen Wert (kein Knacken). Beim Piezo steuert das PWM-Tastverhältnis die
+Lautstärke: Die Grundwelle eines Rechtecks hat die Amplitude ~ sin(π·D), 50 % ist am lautesten.
 
 ---
 
@@ -482,5 +534,5 @@ python cad/stl_druckausrichtung.py <ordner_mit_fusion_stl>
 **Ideen für Erweiterungen**
 
 * Taster am freien GPIO 0, um den Schrei abzustellen oder die Weckzeit einzustellen
-* Echte Audio-Datei (WAV im Flash) statt synthetischem Schrei
+* Sanften Ton auch als Weckton für einzelne Weckzeiten wählbar machen
 * Helligkeitssensor statt fester Nachtzeiten

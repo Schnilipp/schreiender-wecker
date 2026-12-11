@@ -13,5 +13,7 @@ void soundInit(uint8_t mode);
 // volume 0..100 (Lautsprecher und Piezo, wirkt sofort, auch mitten im Schrei),
 // voice: 0 = synthetischer Schrei, 1 = Original-Aufnahme (falls einkompiliert)
 void soundUpdate(uint32_t nowMs, bool screaming, uint8_t volume, uint8_t voice);
+// sanften Ton (Gong, ca. 2,7 s) einmal abspielen; ein Schrei hat Vorrang
+void soundChime();
 // true, wenn firmware/include/scream_sample.h beim Bauen vorhanden war
 bool soundHasSample();

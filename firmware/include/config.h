@@ -8,7 +8,7 @@
 //      http://seltsamer-wecker.local
 // ============================================================================
 
-#define FW_VERSION "1.3.0"
+#define FW_VERSION "1.4.0"
 
 // ---------------------------------------------------------------- Verdrahtung
 // Display (GC9B72, 10-polig)  ->  ESP32-C3 SuperMini
@@ -62,6 +62,17 @@
 #endif
 #define DEF_SOUND_VOLUME 75          // 0..100, Kurve nach Gehoer (75 % ~ -5 dB)
 #define DEF_SCREAM_VOICE 1           // 1 = Original-Aufnahme (falls vorhanden), 0 = synthetisch
+
+// Timer und Pomodoro. Signal: 0 = still, 1 = sanfter Ton (Gong), 2 = Schrei
+#define DEF_TIMER_SECONDS 600        // zuletzt eingestellte Timer-Dauer
+#define DEF_TIMER_SOUND 2
+#define DEF_POMO_WORK_MIN 25         // Arbeitsphase
+#define DEF_POMO_BREAK_MIN 5         // Pause
+#define DEF_POMO_ROUNDS 4            // Anzahl Arbeitsphasen, 0 = endlos
+#define DEF_POMO_WORK_END_SOUND 2    // Arbeitsphase vorbei -> Schrei
+#define DEF_POMO_BREAK_END_SOUND 1   // Pause vorbei -> sanfter Ton
+#define DEF_POMO_DONE_SOUND 2        // alle Runden geschafft -> Schrei
+#define DEF_SIGNAL_SCREAM_S 5        // Schreidauer bei Timer und Pomodoro
 
 #define DEF_ROTATION 0               // 0..3, falls die "12" nicht oben ist
 #define DEF_SPI_HZ 40000000          // bei Bildfehlern 20000000

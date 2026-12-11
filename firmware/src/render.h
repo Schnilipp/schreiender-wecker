@@ -24,6 +24,10 @@ void fillCapsule(Canvas &c, float ax, float ay, float bx, float by, float r, uin
 // konvexes Polygon, xy = {x0,y0,x1,y1,...}
 void fillConvex(Canvas &c, const float *xy, int n, uint16_t color);
 
+// Kreisring-Bogen der Breite 2*hw um den Radius rMid. Winkel in Radiant im
+// Uhrzeigersinn ab 12 Uhr, 0 <= a0 < a1 <= 2*pi (a0 = 0, a1 = 2*pi: ganzer Ring).
+void fillRingArc(Canvas &c, float cx, float cy, float rMid, float hw, float a0, float a1, uint16_t color);
+
 // Zahnrad (mit schwarzer Kontur), angle in Radiant
 void drawGear(Canvas &c, float cx, float cy, float r, int teeth, float angle,
               uint16_t color, uint16_t outline, uint16_t hole);

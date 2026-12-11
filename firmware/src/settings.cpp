@@ -20,6 +20,30 @@ static void copyStr(char *dst, size_t n, const char *src) {
 template <typename T>
 static T clampv(T v, T lo, T hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
+static void timerDefaults(Settings &s) {
+  s.timerSeconds = DEF_TIMER_SECONDS;
+  s.timerSound = DEF_TIMER_SOUND;
+  s.pomoWork = DEF_POMO_WORK_MIN;
+  s.pomoBreak = DEF_POMO_BREAK_MIN;
+  s.pomoRounds = DEF_POMO_ROUNDS;
+  s.pomoWorkEndSound = DEF_POMO_WORK_END_SOUND;
+  s.pomoBreakEndSound = DEF_POMO_BREAK_END_SOUND;
+  s.pomoDoneSound = DEF_POMO_DONE_SOUND;
+  s.signalScreamSecs = DEF_SIGNAL_SCREAM_S;
+}
+
+static void timerSanitize(Settings &s) {
+  s.timerSeconds = clampv<uint16_t>(s.timerSeconds, 1, 43200);
+  s.timerSound = clampv<uint8_t>(s.timerSound, 0, 2);
+  s.pomoWork = clampv<uint8_t>(s.pomoWork, 1, 180);
+  s.pomoBreak = clampv<uint8_t>(s.pomoBreak, 1, 120);
+  s.pomoRounds = clampv<uint8_t>(s.pomoRounds, 0, 20);
+  s.pomoWorkEndSound = clampv<uint8_t>(s.pomoWorkEndSound, 0, 2);
+  s.pomoBreakEndSound = clampv<uint8_t>(s.pomoBreakEndSound, 0, 2);
+  s.pomoDoneSound = clampv<uint8_t>(s.pomoDoneSound, 0, 2);
+  s.signalScreamSecs = clampv<uint8_t>(s.signalScreamSecs, 1, 60);
+}
+
 void settingsDefaults(Settings &s) {
   memset(&s, 0, sizeof(s));
   copyStr(s.timezone, sizeof(s.timezone), DEF_TIMEZONE);
@@ -45,6 +69,7 @@ void settingsDefaults(Settings &s) {
   s.maxFps = DEF_MAX_FPS;
   s.spiHz = DEF_SPI_HZ;
   s.screamVoice = DEF_SCREAM_VOICE;
+  timerDefaults(s);
 }
 
 void settingsLoad() {
@@ -70,6 +95,10 @@ void settingsLoad() {
       tmp.maxFps = clampv<uint8_t>(tmp.maxFps, 5, 60);
       tmp.spiHz = clampv<uint32_t>(tmp.spiHz, 10000000, 80000000);
       tmp.screamVoice = tmp.screamVoice ? 1 : 0;
+      // Datensatz einer Firmware vor 1.4: die Timer-Felder lagen dort noch im
+      // Fuellbereich am Ende der Struktur -> Werkswerte statt Zufallsbytes
+      if (len < offsetof(Settings, signalScreamSecs) + 1) timerDefaults(tmp);
+      timerSanitize(tmp);
       if (tmp.hostname[0] == 0) copyStr(tmp.hostname, sizeof(tmp.hostname), DEF_HOSTNAME);
       settings = tmp;
     }
@@ -121,6 +150,15 @@ void settingsToJson(const Settings &s, JsonObject o) {
   o["maxFps"] = s.maxFps;
   o["spiHz"] = s.spiHz;
   o["screamVoice"] = s.screamVoice;
+  o["timerSeconds"] = s.timerSeconds;
+  o["timerSound"] = s.timerSound;
+  o["pomoWork"] = s.pomoWork;
+  o["pomoBreak"] = s.pomoBreak;
+  o["pomoRounds"] = s.pomoRounds;
+  o["pomoWorkEndSound"] = s.pomoWorkEndSound;
+  o["pomoBreakEndSound"] = s.pomoBreakEndSound;
+  o["pomoDoneSound"] = s.pomoDoneSound;
+  o["signalScreamSecs"] = s.signalScreamSecs;
 }
 
 static bool parseHHMM(const char *str, uint8_t &h, uint8_t &m) {
@@ -186,6 +224,16 @@ void settingsFromJson(Settings &s, JsonObjectConst o, bool &needsRestart) {
   if (!o["rotation"].isNull()) s.rotation = (uint8_t)((int)o["rotation"] & 3);
   if (!o["maxFps"].isNull()) s.maxFps = clampv<int>(o["maxFps"], 5, 60);
   if (!o["screamVoice"].isNull()) s.screamVoice = ((int)o["screamVoice"]) ? 1 : 0;
+  // Timer und Pomodoro
+  if (!o["timerSeconds"].isNull()) s.timerSeconds = clampv<int>(o["timerSeconds"], 1, 43200);
+  if (!o["timerSound"].isNull()) s.timerSound = clampv<int>(o["timerSound"], 0, 2);
+  if (!o["pomoWork"].isNull()) s.pomoWork = clampv<int>(o["pomoWork"], 1, 180);
+  if (!o["pomoBreak"].isNull()) s.pomoBreak = clampv<int>(o["pomoBreak"], 1, 120);
+  if (!o["pomoRounds"].isNull()) s.pomoRounds = clampv<int>(o["pomoRounds"], 0, 20);
+  if (!o["pomoWorkEndSound"].isNull()) s.pomoWorkEndSound = clampv<int>(o["pomoWorkEndSound"], 0, 2);
+  if (!o["pomoBreakEndSound"].isNull()) s.pomoBreakEndSound = clampv<int>(o["pomoBreakEndSound"], 0, 2);
+  if (!o["pomoDoneSound"].isNull()) s.pomoDoneSound = clampv<int>(o["pomoDoneSound"], 0, 2);
+  if (!o["signalScreamSecs"].isNull()) s.signalScreamSecs = clampv<int>(o["signalScreamSecs"], 1, 60);
   if (!o["spiHz"].isNull()) {
     uint32_t hz = clampv<uint32_t>(o["spiHz"], 10000000, 80000000);
     if (hz != s.spiHz) needsRestart = true;

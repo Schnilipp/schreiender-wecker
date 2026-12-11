@@ -42,6 +42,17 @@ struct Settings {
   // Neue Felder nur HINTEN anhaengen: aeltere, kuerzere Datensaetze werden dann
   // beim Laden uebernommen und nur die neuen Felder auf Werkswerte gesetzt.
   uint8_t screamVoice;  // 0 = synthetisch, 1 = Original-Aufnahme
+
+  // ab Firmware 1.4: Timer und Pomodoro. Signal: 0 = still, 1 = sanfter Ton, 2 = Schrei
+  uint16_t timerSeconds;      // zuletzt eingestellte Timer-Dauer, 1..43200 s
+  uint8_t timerSound;         // Timer abgelaufen
+  uint8_t pomoWork;           // Minuten Arbeitsphase, 1..180
+  uint8_t pomoBreak;          // Minuten Pause, 1..120
+  uint8_t pomoRounds;         // Anzahl Arbeitsphasen, 0 = endlos
+  uint8_t pomoWorkEndSound;   // Arbeitsphase vorbei (Pause beginnt)
+  uint8_t pomoBreakEndSound;  // Pause vorbei (naechste Arbeitsphase)
+  uint8_t pomoDoneSound;      // alle Runden geschafft
+  uint8_t signalScreamSecs;   // Schreidauer bei Timer und Pomodoro, 1..60 s
 };
 
 extern Settings settings;

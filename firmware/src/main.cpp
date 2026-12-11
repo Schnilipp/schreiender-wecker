@@ -9,6 +9,8 @@
 //    Mund geht auf und zu, Zahnraeder drehen sich
 //  - Weckzeit / volle Stunde: der Wecker "schreit" (Mund weit auf, Wackeln,
 //    optional mit Ton)
+//  - Timer und Pomodoro: farbiger Fortschrittsring, am Ende Schrei, sanfter
+//    Ton oder still
 //
 //  Rendering: Das statische Zifferblatt liegt als Bild im Flash (dial_bg.h).
 //  Pro Frame werden nur die Bereiche neu berechnet, die sich bewegen
@@ -30,6 +32,7 @@
 #include "render.h"
 #include "settings.h"
 #include "sound.h"
+#include "timer.h"
 #include "web.h"
 
 // ---------------------------------------------------------------- LEDC (PWM) - Core 2.x und 3.x
@@ -87,7 +90,23 @@ struct Anim {
   float gearAngle = 0;
   // Schlafenszeit
   bool night = false;
+  // sanfter Ton: der Wecker schaut her und macht "Oh"
+  bool chiming = false;
+  uint32_t chimeUntil = 0;
 } anim;
+
+// Fortschrittsring fuer Timer/Pomodoro, innen am Minutenkranz (Zeiger reichen bis r=138)
+static constexpr float RING_R = 143.f, RING_HW = 2.6f;
+static constexpr int RING_STEPS = 900;  // ~1 Pixel Umfang pro Schritt
+static constexpr uint16_t COL_RING_TRACK = 0x2986;  // dunkelgrau
+static constexpr uint16_t COL_RING_BREAK = 0x3E4B;  // gruen
+static constexpr uint16_t COL_RING_TIMER = 0xF543;  // bernstein
+struct RingState {
+  uint16_t color = 0;  // 0 = kein Ring
+  uint16_t step = 0;   // abgelaufener Anteil in RING_STEPS
+  bool operator!=(const RingState &o) const { return color != o.color || step != o.step; }
+};
+static RingState ringNow, ringDrawn;
 
 static HandState handsNow{0, 0, 0}, handsDrawn{-1, -1, -1};
 static bool timeValid = false;       // einmal gueltig -> bleibt gueltig (RTC laeuft weiter)
@@ -205,7 +224,44 @@ static void drawMouth(Canvas &c) {
   c.resetClip();
 }
 
+// Ring: dunkle Spur, darauf der Rest der Phase als farbiger Bogen. Der Bogen
+// beginnt bei der abgelaufenen Zeit und endet bei 12 Uhr, er wird also im
+// Uhrzeigersinn "aufgefressen".
+static void drawRing(Canvas &c) {
+  if (!ringNow.color) return;
+  const float TWO_PI_F = 2.f * (float)M_PI;
+  fillRingArc(c, DIAL_CX, DIAL_CY, RING_R, RING_HW + 1.2f, 0.f, TWO_PI_F, COL_OUTLINE);
+  fillRingArc(c, DIAL_CX, DIAL_CY, RING_R, RING_HW, 0.f, TWO_PI_F, COL_RING_TRACK);
+  if (ringNow.step < RING_STEPS)
+    fillRingArc(c, DIAL_CX, DIAL_CY, RING_R, RING_HW, TWO_PI_F * ringNow.step / RING_STEPS, TWO_PI_F, ringNow.color);
+}
+
+static void updateRing() {
+  TimerInfo ti = timerInfo();
+  if (ti.mode == TimerMode::Off || ti.totalMs == 0) {
+    ringNow = RingState();
+    return;
+  }
+  uint16_t col = ti.mode == TimerMode::Timer ? COL_RING_TIMER : (ti.phase == TimerPhase::Break ? COL_RING_BREAK : COL_RED);
+  if (ti.paused) col = blend565(COL_RING_TRACK, col, 110);  // pausiert: gedaempft
+  ringNow.color = col;
+  ringNow.step = (uint16_t)((uint64_t)(ti.totalMs - ti.remainingMs) * RING_STEPS / ti.totalMs);
+}
+
+// Bildbereich, der sich zwischen zwei Ringstaenden aendert (nur kleine Schritte)
+static Rect ringStepRect(uint16_t s0, uint16_t s1) {
+  const float m = RING_HW + 4.f;
+  Rect r{};
+  for (uint16_t s : {s0, s1}) {
+    float a = 2.f * (float)M_PI * s / RING_STEPS;
+    float x = DIAL_CX + RING_R * sinf(a), y = DIAL_CY - RING_R * cosf(a);
+    r = unite(r, Rect{(int16_t)floorf(x - m), (int16_t)floorf(y - m), (int16_t)ceilf(x + m), (int16_t)ceilf(y + m)});
+  }
+  return r;
+}
+
 static void drawScene(Canvas &c) {
+  drawRing(c);
   for (int i = 0; i < GEAR_COUNT; i++) {
     const GearDef &g = GEAR_DEFS[i];
     float a = anim.gearAngle * g.dir * (30.f / g.r);  // kleinere Raeder drehen schneller
@@ -328,6 +384,8 @@ static void updateAnim(uint32_t now, float dt) {
       anim.nextLook = now + (uint32_t)frand(900, 3800);
     }
   }
+  if (anim.chiming && (int32_t)(now - anim.chimeUntil) >= 0) anim.chiming = false;
+  if (anim.chiming && !anim.screaming) anim.lookTX = anim.lookTY = 0;  // schaut her
   float k = 1.f - expf(-dt * 9.f);  // weiches Nachziehen
   anim.lookX += (anim.lookTX - anim.lookX) * k;
   anim.lookY += (anim.lookTY - anim.lookY) * k;
@@ -346,7 +404,7 @@ static void updateAnim(uint32_t now, float dt) {
       anim.blink = p < 0.5f ? p * 2.f : (1.f - p) * 2.f;
     }
   }
-  if (anim.night && !anim.screaming) {
+  if (anim.night && !anim.screaming && !anim.chiming) {
     // nachts schlaeft er: Augen fast zu, ab und zu ein Blinzeln
     anim.blink = fmaxf(anim.blink, 0.82f + 0.06f * sinf(now / 900.f));
   }
@@ -357,6 +415,9 @@ static void updateAnim(uint32_t now, float dt) {
     target = 0.9f + 0.1f * sinf(now / 45.f);
     anim.shakeX = frand(-2.f, 2.f);
     anim.shakeY = frand(-1.5f, 1.5f);
+  } else if (anim.chiming) {
+    target = 0.55f + 0.05f * sinf(now / 260.f);  // staunendes "Oh"
+    anim.shakeX = anim.shakeY = 0;
   } else {
     // ruhiges "Brabbeln": Mischung zweier Sinus-Wellen
     float s = 0.5f + 0.5f * sinf(now / 520.f) * sinf(now / 1730.f + 1.f);
@@ -366,13 +427,26 @@ static void updateAnim(uint32_t now, float dt) {
   anim.mouth += (target - anim.mouth) * (anim.screaming ? 1.f : k);
 
   // ---- Zahnraeder
-  anim.gearAngle += dt * (anim.screaming ? 4.f : (anim.night ? 0.15f : 0.6f));
+  anim.gearAngle += dt * (anim.screaming ? 4.f : (anim.chiming ? 1.5f : (anim.night ? 0.15f : 0.6f)));
   if (anim.gearAngle > 2000.f * (float)M_PI) anim.gearAngle = 0;  // Genauigkeit erhalten
 }
 
 // ---------------------------------------------------------------- Schnittstelle fuer das Webinterface
 void appScream(uint16_t seconds) { startScream(millis(), seconds); }
 void appStopScream() { anim.screaming = false; }
+
+void appSignal(uint8_t kind) {
+  uint32_t now = millis();
+  if (kind >= 2) {
+    startScream(now, settings.signalScreamSecs);
+  } else if (kind == 1) {
+    anim.chiming = true;
+    anim.chimeUntil = now + 2800;  // so lang wie der Gong
+    soundChime();
+  } else if (anim.blinkStart == 0) {
+    anim.blinkStart = now;  // still: nur ein Blinzeln
+  }
+}
 bool appIsScreaming() { return anim.screaming; }
 bool appIsNight() { return anim.night; }
 bool appTimeValid() { return timeValid; }
@@ -537,10 +611,12 @@ void loop() {
   lastFrame = now;
 
   updateTime(now);
+  timerUpdate(now);
   updateAnim(now, dt);
+  updateRing();
   soundUpdate(now, anim.screaming, settings.volume, settings.screamVoice);
 
-  uint8_t wantBright = (anim.night && !anim.screaming) ? settings.brightnessNight : settings.brightnessDay;
+  uint8_t wantBright = (anim.night && !anim.screaming && !anim.chiming) ? settings.brightnessNight : settings.brightnessDay;
   if (wantBright != brightness) {
     brightness = wantBright;
     setBrightness(brightness);
@@ -549,8 +625,20 @@ void loop() {
   if (fullRedraw) {
     renderRegion({0, 0, DIAL_W, DIAL_H});
     handsDrawn = handsNow;
+    ringDrawn = ringNow;
     fullRedraw = false;
     return;
+  }
+
+  // ---- Fortschrittsring: kleiner Schritt -> nur das Stueck, sonst den ganzen Ring
+  if (ringNow != ringDrawn) {
+    if (ringNow.color == ringDrawn.color && abs((int)ringNow.step - (int)ringDrawn.step) <= 20) {
+      renderRegion(ringStepRect(ringDrawn.step, ringNow.step));
+    } else {
+      const int16_t m = (int16_t)(RING_R + RING_HW + 4);
+      renderRegion({(int16_t)(DIAL_CX - m), (int16_t)(DIAL_CY - m), (int16_t)(DIAL_CX + m), (int16_t)(DIAL_CY + m)});
+    }
+    ringDrawn = ringNow;
   }
 
   // ---- Nur bewegte Bereiche neu zeichnen

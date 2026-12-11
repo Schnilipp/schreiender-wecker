@@ -6,7 +6,9 @@ zu, Zahnräder greifen ineinander, die Zeiger laufen nach der echten Uhrzeit (WL
 auf Wunsch auch hörbar über einen kleinen Lautsprecher.
 
 Eingestellt wird alles bequem im Browser unter **http://seltsamer-wecker.local**: Zeitzone, Weckzeiten mit
-Wochentagen, Schlafenszeit, Helligkeit, Ton, Test-Schrei und Firmware-Updates übers WLAN.
+Wochentagen, Schlafenszeit, Helligkeit, Lautstärke, Test-Schrei und Firmware-Updates übers WLAN. Außerdem ist er
+**Timer** und **Pomodoro-Uhr** (25/5, 40/10, 50/10 oder frei): Ein farbiger Ring auf dem Zifferblatt zeigt die
+Restzeit, am Ende kommt je nach Wahl ein Schrei, ein sanfter Gong oder nichts.
 
 | Zifferblatt | Gehäuse |
 |---|---|
@@ -26,7 +28,7 @@ der Schrei-Ton laufen dort genau wie auf dem Wecker.
 | Ton (optional) | MAX98357A + Lautsprecher 28 mm **oder** passiver Piezo 12 mm |
 | Gehäuse | 4 Druckteile, schraubenlos (Schnapplaschen), ohne Stützen druckbar, Ø 90 × 34 mm |
 | Firmware | PlatformIO / Arduino, eigener Ganzzahl-Renderer mit Kantenglättung |
-| Webinterface | `http://seltsamer-wecker.local`, Einstellungen in Grund- und Erweitert-Stufe, Test-Schrei, Update, Anleitung |
+| Webinterface | `http://seltsamer-wecker.local`, Einstellungen in Grund- und Erweitert-Stufe, Timer und Pomodoro, Test-Schrei, Update, Anleitung |
 
 ## Los geht's
 
@@ -53,14 +55,15 @@ schreiender-wecker/
 │   ├── include/dial_bg.h      Zifferblatt-Bild (generiert)
 │   ├── include/dial_layout.h  Positionen der animierten Teile (generiert)
 │   ├── include/scream_sample.h  Original-Schrei als μ-Law (generiert, nur privat, siehe unten)
-│   ├── src/main.cpp           Ablauf, Uhrzeit, Weckzeiten, Animationen
+│   ├── src/main.cpp           Ablauf, Uhrzeit, Weckzeiten, Animationen, Timer-Ring
+│   ├── src/timer.cpp/.h       Timer und Pomodoro
 │   ├── src/settings.cpp/.h    Laufzeit-Einstellungen im Flash (NVS)
 │   ├── src/web.cpp/.h         Webserver, mDNS, REST-API, Firmware-Update
 │   ├── web/index.html         Webinterface (wird beim Build eingebettet)
 │   ├── web/mock_server.py     Test-Server für das Webinterface ohne Hardware
 │   ├── scripts/embed_web.py   packt die Webseite gzip-komprimiert in die Firmware
 │   ├── src/render.cpp/.h      Software-Rasterizer mit Anti-Aliasing
-│   ├── src/sound.cpp/.h       Piezo- oder I2S-Schrei
+│   ├── src/sound.cpp/.h       Ton: Schrei und sanfter Gong über Piezo oder I2S
 │   └── lib/Arduino_GC9B72/    Display-Treiber (MIT, MaliosDark)
 ├── cad/
 │   ├── seltsamer_wecker.f3d   Fusion-Modell (mit Zeitleiste, änderbar)

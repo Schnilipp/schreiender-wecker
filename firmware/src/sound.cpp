@@ -17,6 +17,7 @@
 #endif
 
 static uint8_t mode = 0;
+static bool chimeReq = false;  // sanfter Ton angefordert (soundChime)
 
 // Lautstaerke 0..100 -> Verstaerkung 0..1, quadratisch, damit der Regler sich
 // nach Gehoer gleichmaessig anfuehlt (50 % ~ -12 dB, 25 % ~ -24 dB).
@@ -38,34 +39,50 @@ static float volGain(uint8_t volume) {
 #define TONE_DUTY(d) ledcWrite(1, d)
 #endif
 
-// Lautstaerke -> Tastverhaeltnis (0..511 von 1024). Die Grundwelle eines Rechtecks
+// Amplitude 0..1 -> Tastverhaeltnis (0..511 von 1024). Die Grundwelle eines Rechtecks
 // mit Tastverhaeltnis D hat die Amplitude ~ sin(pi*D); 50 % ist am lautesten.
-static uint32_t piezoDuty(uint8_t volume) {
-  float a = volGain(volume);
+static uint32_t piezoDuty(float a) {
   if (a <= 0.f) return 0;
+  if (a > 1.f) a = 1.f;
   uint32_t d = (uint32_t)(asinf(a) / (float)M_PI * 1024.f + 0.5f);
   return d < 1 ? 1 : (d > 0x1FF ? 0x1FF : d);
 }
 
+// sanfter Ton auf dem Piezo: drei kurze, leise Toene aufwaerts (C6 - E6 - G6)
+struct PiezoNote { uint16_t f, t0, t1; };
+static const PiezoNote PIEZO_CHIME[] = {{1047, 0, 160}, {1319, 220, 380}, {1568, 440, 800}};
+static constexpr uint32_t PIEZO_CHIME_MS = 900;
+
 static void piezoUpdate(uint32_t now, bool screaming, uint8_t volume) {
-  static uint32_t last = 0, lastFreq = 1, lastDuty = 0;
-  static uint8_t lastVol = 255;
-  if (volume != lastVol) {
-    lastDuty = piezoDuty(volume);
-    lastVol = volume;
-    last = now - 1001;  // sofort neu setzen (wirkt auch waehrend des Schreis)
+  static uint32_t last = 0, lastFreq = 1, lastDuty = 0, chimeStart = 0;
+  static bool chimeOn = false;
+  if (chimeReq) {
+    chimeReq = false;
+    chimeOn = true;
+    chimeStart = now;
   }
-  uint32_t f = 0;
-  if (screaming && lastDuty) {
+  uint32_t f = 0, duty = 0;
+  if (screaming) {
+    chimeOn = false;          // Schrei hat Vorrang
     uint32_t ph = now % 600;  // zwei schrille Piepser, kurze Pause
     if (ph < 120) f = 2600;
     else if (ph < 160) f = 0;
     else if (ph < 280) f = 3100;
+    duty = piezoDuty(volGain(volume));
+  } else if (chimeOn) {
+    uint32_t el = now - chimeStart;
+    if (el >= PIEZO_CHIME_MS) chimeOn = false;
+    for (const PiezoNote &n : PIEZO_CHIME)
+      if (el >= n.t0 && el < n.t1) f = n.f;
+    duty = piezoDuty(volGain(volume) * 0.3f);  // deutlich leiser als der Schrei
   }
-  if (f != lastFreq || now - last > 1000) {
+  if (!duty) f = 0;  // Lautstaerke 0 = stumm
+  // neu setzen bei Aenderung (wirkt sofort, auch mitten im Schrei) und sicherheitshalber jede Sekunde
+  if (f != lastFreq || duty != lastDuty || now - last > 1000) {
     TONE_SET(f);
-    if (f) TONE_DUTY(lastDuty);
+    if (f) TONE_DUTY(duty);
     lastFreq = f;
+    lastDuty = duty;
     last = now;
   }
 }
@@ -91,6 +108,8 @@ static inline float gainStep() {
   return gain;
 }
 
+static void chimeInit();
+
 static void i2sInit() {
   i2s_config_t cfg = {};
   cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
@@ -110,6 +129,7 @@ static void i2sInit() {
   i2sOk = i2s_driver_install(PORT, &cfg, 0, nullptr) == ESP_OK && i2s_set_pin(PORT, &pins) == ESP_OK;
   if (!i2sOk) Serial.println("I2S-Init fehlgeschlagen - Ton aus");
   else i2s_zero_dma_buffer(PORT);
+  chimeInit();
 }
 
 // Ein "Schrei": schnarrende Saegezahn-Stimme, die auf und ab heult,
@@ -164,17 +184,89 @@ static void samplePlay(bool screaming) {
 }
 #endif
 
+// Sanfter Ton: drei weiche Glockentoene C5 - E5 - G5 im Abstand von 0,28 s, jeder mit
+// kurzem Anschlag, Grundton plus leiser Oktave, langes Ausklingen. Nur Ganzzahl-
+// Rechnung pro Sample (Sinus-Tabelle, Huellkurve in Q30), der C3 hat keine FPU.
+static constexpr int CHIME_NOTES = 3;
+static const float CHIME_FREQ[CHIME_NOTES] = {523.25f, 659.26f, 783.99f};
+static constexpr uint32_t CHIME_STEP = RATE * 28 / 100;                  // 0,28 s
+static constexpr uint32_t CHIME_LEN = CHIME_STEP * 2 + RATE * 22 / 10;   // ~2,8 s
+static constexpr uint32_t CHIME_ATT = RATE / 200;                        // 5 ms Anschlag
+struct ChimeVoice {
+  uint32_t ph1, inc1, ph2, inc2;  // Phasen (32 Bit = eine Periode)
+  int32_t e1, e2;                 // Huellkurven in Q30
+};
+static ChimeVoice cv[CHIME_NOTES];
+static int16_t sinTab[257];
+static int32_t decay1 = 0, decay2 = 0;  // Abklingfaktor pro Sample (Q30)
+static uint32_t chimePos = 0;
+static bool chimeActive = false;
+
+static void chimeInit() {
+  for (int i = 0; i <= 256; i++) sinTab[i] = (int16_t)lroundf(32767.f * sinf(2.f * (float)M_PI * i / 256.f));
+  decay1 = (int32_t)(expf(-1.f / (0.45f * RATE)) * 1073741824.f);  // Grundton: tau 0,45 s
+  decay2 = (int32_t)(expf(-1.f / (0.16f * RATE)) * 1073741824.f);  // Oktave klingt schneller ab
+  for (int n = 0; n < CHIME_NOTES; n++) {
+    cv[n].inc1 = (uint32_t)(CHIME_FREQ[n] / RATE * 4294967296.f);
+    cv[n].inc2 = cv[n].inc1 * 2;
+  }
+}
+
+static inline int32_t sinLookup(uint32_t ph) {  // linear interpoliert, +-32767
+  uint32_t i = ph >> 24, fr = (ph >> 8) & 0xFFFF;
+  int32_t a = sinTab[i], b = sinTab[i + 1];
+  return a + (((b - a) * (int32_t)fr) >> 16);
+}
+
+static void chimeBegin() {
+  chimePos = 0;
+  chimeActive = true;
+  for (ChimeVoice &v : cv) v.ph1 = v.ph2 = 0, v.e1 = v.e2 = 0;
+}
+
+static void chimePlay() {
+  static const int32_t E1 = (int32_t)(0.34f * 1073741824.f), E2 = (int32_t)(0.10f * 1073741824.f);
+  for (int i = 0; i < CHUNK; i++) {
+    int32_t mix = 0;
+    if (chimeActive) {
+      for (int n = 0; n < CHIME_NOTES; n++) {
+        const uint32_t st = n * CHIME_STEP;
+        if (chimePos < st) break;
+        ChimeVoice &v = cv[n];
+        const uint32_t k = chimePos - st;
+        if (k == 0) v.e1 = E1, v.e2 = E2;
+        int32_t s = (int32_t)(((int64_t)sinLookup(v.ph1) * v.e1 + (int64_t)sinLookup(v.ph2) * v.e2) >> 30);
+        if (k < CHIME_ATT) s = s * (int32_t)k / (int32_t)CHIME_ATT;
+        mix += s;
+        v.ph1 += v.inc1;
+        v.ph2 += v.inc2;
+        v.e1 = (int32_t)(((int64_t)v.e1 * decay1) >> 30);
+        v.e2 = (int32_t)(((int64_t)v.e2 * decay2) >> 30);
+      }
+      if (++chimePos >= CHIME_LEN) chimeActive = false;
+    }
+    int32_t out = (int32_t)(mix * gainStep());
+    buf[i] = (int16_t)(out > 32767 ? 32767 : (out < -32768 ? -32768 : out));
+  }
+}
+
 static bool useSample = false;
 
 static void i2sUpdate(bool screaming, uint8_t volume) {
   static bool silentSent = false;
   static size_t pending = 0;  // noch offene Bytes von buf
   if (!i2sOk) return;
+  if (chimeReq) {
+    chimeReq = false;
+    chimeBegin();
+  }
+  if (screaming) chimeActive = false;  // Schrei hat Vorrang
 #if HAVE_SAMPLE
-  const bool busy = useSample ? (screaming || sampleEnv > 0.f) : (screaming || env >= 0.001f);
+  const bool screamBusy = useSample ? (screaming || sampleEnv > 0.f) : (screaming || env >= 0.001f);
 #else
-  const bool busy = screaming || env >= 0.001f;
+  const bool screamBusy = screaming || env >= 0.001f;
 #endif
+  const bool busy = screamBusy || chimeActive;
   gainTarget = volGain(volume);
   if (!busy && pending == 0) {
     gain = gainTarget;  // in der Ruhe direkt uebernehmen: naechster Schrei startet richtig laut
@@ -189,11 +281,12 @@ static void i2sUpdate(bool screaming, uint8_t volume) {
   // ein angefangener Block wird in der naechsten Runde fertig geschrieben
   for (int k = 0; k < 6; k++) {
     if (pending == 0) {
+      if (!screamBusy) chimePlay();  // sanfter Ton (startet erst, wenn ein Schrei ausgeklungen ist)
 #if HAVE_SAMPLE
-      if (useSample) samplePlay(screaming);
+      else if (useSample) samplePlay(screaming);
       else synth(screaming);
 #else
-      synth(screaming);
+      else synth(screaming);
 #endif
       pending = sizeof(buf);
     }
@@ -223,6 +316,10 @@ void soundUpdate(uint32_t now, bool screaming, uint8_t volume, uint8_t voice) {
     if (!screaming) useSample = HAVE_SAMPLE && voice == 1;
     i2sUpdate(screaming, volume);
   }
+}
+
+void soundChime() {
+  if (mode != 0) chimeReq = true;
 }
 
 bool soundHasSample() { return HAVE_SAMPLE; }

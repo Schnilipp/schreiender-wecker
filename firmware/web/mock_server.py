@@ -4,6 +4,8 @@ Test-Server fuer das Webinterface, ohne Wecker-Hardware.
 Bildet die REST-API der Firmware nach (Daten nur im Speicher).
 
     python firmware/web/mock_server.py      ->  http://localhost:8080
+
+Mit MOCK_FAST=1 zaehlen Pomodoro-Minuten als Sekunden (Phasenwechsel schnell testen).
 """
 import json
 import os
@@ -22,7 +24,56 @@ CFG = {
     "hourlyEnabled": True, "hourlyDuration": 3, "nightEnabled": True, "nightFrom": "22:00", "nightTo": "07:00",
     "brightnessDay": 255, "brightnessNight": 40, "showSecondHand": False, "soundMode": 2, "volume": 75,
     "rotation": 0, "maxFps": 30, "spiHz": 40000000, "screamVoice": 1,
+    "timerSeconds": 600, "timerSound": 2, "pomoWork": 25, "pomoBreak": 5, "pomoRounds": 4,
+    "pomoWorkEndSound": 2, "pomoBreakEndSound": 1, "pomoDoneSound": 2, "signalScreamSecs": 5,
 }
+MIN = 1 if os.environ.get("MOCK_FAST") else 60  # Sekunden pro Pomodoro-Minute
+SIG = {0: "still", 1: "sanfter Ton", 2: "Schrei"}
+T = {"mode": 0, "phase": 0, "paused": False, "end": 0.0, "total": 0.0, "pausedRemain": 0.0, "round": 0}
+
+
+def t_begin(phase, secs):
+    T.update(phase=phase, total=secs, paused=False, end=time.time() + secs)
+
+
+def t_remaining():
+    if not T["mode"]:
+        return 0.0
+    return T["pausedRemain"] if T["paused"] else max(0.0, T["end"] - time.time())
+
+
+def t_signal(kind):
+    print("Signal:", SIG[kind])
+    if kind == 2:
+        STATE["scream_until"] = time.time() + CFG["signalScreamSecs"]
+
+
+def t_finish(signal=True):
+    if T["mode"] == 1:
+        T["mode"] = 0
+        if signal:
+            t_signal(CFG["timerSound"])
+    elif T["phase"] == 1:
+        if CFG["pomoRounds"] and T["round"] >= CFG["pomoRounds"]:
+            T["mode"] = 0
+            if signal:
+                t_signal(CFG["pomoDoneSound"])
+        else:
+            if signal:
+                t_signal(CFG["pomoWorkEndSound"])
+            t_begin(2, CFG["pomoBreak"] * MIN)
+    else:
+        T["round"] += 1
+        if signal:
+            t_signal(CFG["pomoBreakEndSound"])
+        t_begin(1, CFG["pomoWork"] * MIN)
+
+
+def t_info():
+    if T["mode"] and not T["paused"] and time.time() >= T["end"]:
+        t_finish()
+    return {"mode": T["mode"], "phase": T["phase"], "paused": T["paused"], "remaining": int(t_remaining() * 1000),
+            "total": int(T["total"] * 1000) if T["mode"] else 0, "round": T["round"], "rounds": CFG["pomoRounds"]}
 RESTART_KEYS = ("hostname", "soundMode", "spiHz")
 
 
@@ -52,8 +103,8 @@ class H(BaseHTTPRequestHandler):
                 "screaming": time.time() < STATE["scream_until"], "night": False,
                 "nextAlarm": "Mo 07:00 (in 14 h 3 min)", "ip": "192.168.178.42", "ssid": "Heimnetz",
                 "rssi": -61, "hostname": CFG["hostname"], "uptime": int(time.time() - START),
-                "heap": 168000, "version": "1.3.0", "build": "Test-Server", "soundMode": CFG["soundMode"],
-                "hasSample": True,
+                "heap": 168000, "version": "1.4.0", "build": "Test-Server", "soundMode": CFG["soundMode"],
+                "hasSample": True, "timer": t_info(),
             })
         self._send(404, "Nicht gefunden", "text/plain")
 
@@ -72,6 +123,32 @@ class H(BaseHTTPRequestHandler):
             CFG["volume"] = max(0, min(100, int(req["volume"])))
             print(f"Lautstaerke {CFG['volume']} %" + (" (gespeichert)" if req.get("save") else ""))
             return self._send(200, {"ok": True, "volume": CFG["volume"]})
+        if self.path == "/api/timer":
+            req = json.loads(body or b"{}")
+            a = req.get("action")
+            t_info()
+            if a == "timer":
+                CFG["timerSeconds"] = max(1, min(43200, int(req.get("seconds", CFG["timerSeconds"]))))
+                T.update(mode=1, round=0)
+                t_begin(0, CFG["timerSeconds"])
+            elif a == "pomodoro":
+                T.update(mode=2, round=1)
+                t_begin(1, CFG["pomoWork"] * MIN)
+            elif a == "pause" and T["mode"] and not T["paused"]:
+                T.update(pausedRemain=t_remaining(), paused=True)
+            elif a == "resume" and T["mode"] and T["paused"]:
+                T.update(end=time.time() + T["pausedRemain"], paused=False)
+            elif a == "stop":
+                T.update(mode=0, paused=False)
+            elif a == "skip" and T["mode"] == 2:
+                t_finish(signal=False)
+            elif a not in ("pause", "resume", "skip"):
+                return self._send(400, "Unbekannte Aktion", "text/plain")
+            print("Timer:", a, T)
+            return self._send(200, t_info())
+        if self.path == "/api/chime":
+            print("Signal: sanfter Ton (Test)")
+            return self._send(200, {"ok": True})
         if self.path == "/api/scream":
             s = json.loads(body or b"{}").get("seconds", 5)
             STATE["scream_until"] = time.time() + s

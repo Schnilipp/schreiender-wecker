@@ -12,6 +12,7 @@
 #include "config.h"
 #include "settings.h"
 #include "sound.h"
+#include "timer.h"
 #include "webpage.h"
 
 static WebServer server(80);
@@ -43,6 +44,18 @@ static bool parseBody(JsonDocument &doc) {
     return false;
   }
   return true;
+}
+
+// Timer/Pomodoro-Zustand: mode 0 aus, 1 Timer, 2 Pomodoro; phase 0 Timer, 1 Arbeit, 2 Pause
+static void timerToJson(JsonObject o) {
+  TimerInfo t = timerInfo();
+  o["mode"] = (int)t.mode;
+  o["phase"] = (int)t.phase;
+  o["paused"] = t.paused;
+  o["remaining"] = t.remainingMs;
+  o["total"] = t.totalMs;
+  o["round"] = t.round;
+  o["rounds"] = t.rounds;
 }
 
 // ---------------------------------------------------------------- Handler
@@ -82,6 +95,7 @@ static void handleStatus() {
   doc["build"] = __DATE__ " " __TIME__;
   doc["soundMode"] = settings.soundMode;
   doc["hasSample"] = soundHasSample();
+  timerToJson(doc["timer"].to<JsonObject>());
   sendJson(doc);
 }
 
@@ -139,6 +153,47 @@ static void handleScream() {
   if (s < 1) s = 1;
   if (s > 600) s = 600;
   appScream(s);
+  server.send(200, "application/json", "{\"ok\":true}");
+}
+
+// Timer/Pomodoro steuern: {"action":"timer","seconds":600} | "pomodoro" | "pause" |
+// "resume" | "stop" | "skip". Die Timer-Dauer wird als letzter Wert gespeichert.
+static void handleTimer() {
+  if (!authOk()) return;
+  JsonDocument in;
+  if (!parseBody(in)) return;
+  const char *a = in["action"] | "";
+  if (!strcmp(a, "timer")) {
+    long s = in["seconds"] | (long)settings.timerSeconds;
+    s = s < 1 ? 1 : (s > 43200 ? 43200 : s);
+    if (s != settings.timerSeconds) {
+      settings.timerSeconds = (uint16_t)s;
+      settingsSave();
+    }
+    timerStart((uint32_t)s);
+  } else if (!strcmp(a, "pomodoro")) {
+    pomodoroStart();
+  } else if (!strcmp(a, "pause")) {
+    timerPause();
+  } else if (!strcmp(a, "resume")) {
+    timerResume();
+  } else if (!strcmp(a, "stop")) {
+    timerStop();
+  } else if (!strcmp(a, "skip")) {
+    timerSkip();
+  } else {
+    server.send(400, "text/plain", "Unbekannte Aktion");
+    return;
+  }
+  JsonDocument doc;
+  timerToJson(doc.to<JsonObject>());
+  sendJson(doc);
+}
+
+// sanften Ton zum Anhoeren abspielen
+static void handleChime() {
+  if (!authOk()) return;
+  appSignal(1);
   server.send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -265,6 +320,8 @@ void webBegin() {
   server.on("/api/volume", HTTP_POST, handleVolume);
   server.on("/api/scream", HTTP_POST, handleScream);
   server.on("/api/stop", HTTP_POST, handleStop);
+  server.on("/api/timer", HTTP_POST, handleTimer);
+  server.on("/api/chime", HTTP_POST, handleChime);
   server.on("/api/time", HTTP_POST, handleSetTime);
   server.on("/api/restart", HTTP_POST, handleRestart);
   server.on("/api/factory", HTTP_POST, handleFactory);

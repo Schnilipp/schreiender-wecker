@@ -4,6 +4,8 @@
 #include <time.h>
 
 void appScream(uint16_t seconds);  // sofort schreien lassen
+// Signal fuer Timer/Pomodoro: 0 = still (nur Blinzeln), 1 = sanfter Ton, 2 = Schrei
+void appSignal(uint8_t kind);
 void appStopScream();
 bool appIsScreaming();
 bool appIsNight();
