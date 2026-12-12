@@ -316,6 +316,7 @@ oder 10:30) ansetzen und den Ring vorsichtig heraushebeln. Die Nasen sind schrä
 | Zeiger bleiben auf 12 | kein WLAN: Hotspot „Seltsamer-Wecker“ einrichten (Abschnitt 6). Bei schwachem Empfang den Wecker näher an den Router stellen. |
 | Uhrzeit um 1 h falsch | Zeitzone im Webinterface prüfen. |
 | Kein Ton | 1. Werkseinstellung ist „kein Ton“: Webinterface → Einstellungen → Erweitert → Tonausgabe wählen, speichern und **neu starten**. Zeigt die Übersicht „Ton: Neustart nötig“, fehlt der Neustart noch. 2. Zeigt sie „Ton-Fehler“, startet der I2S-Treiber nicht (serielle Ausgabe mit `pio device monitor` ansehen). 3. Verdrahtung MAX98357A: VIN an **5V**, GND, BCLK an GPIO 20, LRC an GPIO 21, DIN an GPIO 10, SD und GAIN frei, Lautsprecher fest in der Schraubklemme. BCLK und LRC vertauscht ergibt Stille. 4. Test: Lautstärke 100 %, „Jetzt schreien lassen“. Firmware älter als 1.4.1? Aktualisieren: Sie gibt den Ton jetzt auf beiden Kanälen aus, ältere Versionen blieben mit manchen Verstärker-Platinen stumm. |
+| Ton nur, wenn man die Verstärker-Platine berührt (z. B. mit der Messspitze an GND), oder Ton setzt immer wieder aus | Die Masse-Verbindung des MAX98357A ist schlecht: GND-Pin nachlöten, die Litze direkt vom GND-Pin des Verstärkers zum GND-Pin des ESP32‑C3 führen und prüfen, ob sie fest sitzt. Das Multimeter zeigt trotzdem 5 V, weil es fast keinen Strom zieht. Gegenprobe: Kommt der Ton auch, wenn man nur mit einem Zahnstocher auf die GND-Lötstelle drückt, ist es eine kalte Lötstelle. Nur bei Firmware bis 1.4.1: Ton stockt auch bei guter Verdrahtung, weil der Puffer zu klein war; auf 1.4.2 aktualisieren. |
 | Ton verzerrt oder zu laut | Lautstärke im Webinterface verringern (Übersicht → Schrei testen). |
 | Timer nach Stromausfall weg | Gewollt: laufende Timer werden nicht gespeichert, nur ihre Einstellungen. Einfach neu starten. |
 | `seltsamer-wecker.local` nicht erreichbar | Gleiches WLAN? Android: IP-Adresse statt `.local` nehmen. Gerätename geändert? Dann `http://<neuer-name>.local`. |
@@ -420,6 +421,9 @@ berechneten Schrei. Ausgegeben wird Stereo mit demselben Signal links und rechts
 So spielt der MAX98357A unabhängig davon, ob er per SD-Pin auf links, rechts oder (L+R)/2 eingestellt ist. Mono
 („nur links“) blieb auf dem ESP32‑C3 je nach Platine stumm. `/api/status` meldet mit `soundActive` die gerade
 laufende Tonausgabe (eine Änderung wirkt erst nach Neustart) und mit `soundOk`, ob der I2S-Treiber gestartet ist.
+Den DMA-Puffer (8 × 256 Frames, rund 93 ms) füllt ein eigener FreeRTOS-Task mit Priorität 5, also vor der Animation
+in `loop()`. Er schreibt blockierend und läuft damit unabhängig davon, wie lange ein Bild zum Zeichnen braucht. Bis
+1.4.1 wurde nur einmal pro Bild nachgefüllt (alle 33 ms bei 30 fps) bei nur 35 ms Puffer, was hörbare Aussetzer gab.
 
 *Original-Aufnahme:* Sie liegt als μ-Law-kodierte Daten (8 Bit, ca. 200 KB) in
 [`include/scream_sample.h`](../firmware/include/scream_sample.h). Bei jedem Schrei läuft sie einmal von vorn mit

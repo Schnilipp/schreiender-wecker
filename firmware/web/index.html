@@ -319,6 +319,8 @@ code{word-break:break-all}input[type=file]{max-width:100%}
         danach). Sonst Tonausgabe unter „Erweitert“ prüfen und die Verdrahtung: VIN an 5V, BCLK an GPIO 20, LRC an
         GPIO 21, DIN an GPIO 10, Lautsprecher an der Schraubklemme. Zum Prüfen „Jetzt schreien lassen“ mit
         Lautstärke 100 %.</li>
+      <li>Ton nur beim Berühren der Verstärker-Platine oder mit Aussetzern: Die GND-Verbindung des MAX98357A ist
+        schlecht. GND-Pin nachlöten und direkt mit GND am ESP32‑C3 verbinden.</li>
       <li>Passwort vergessen: Werkseinstellungen sind dann nur per USB-Neuinstallation möglich (siehe Projekt-Anleitung).</li>
     </ul>
   </div>

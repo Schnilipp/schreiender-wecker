@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <driver/i2s.h>
 #include <esp_random.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include <math.h>
 
 #include "config.h"
@@ -17,7 +19,7 @@
 #endif
 
 static uint8_t mode = 0;
-static bool chimeReq = false;  // sanfter Ton angefordert (soundChime)
+static volatile bool chimeReq = false;  // sanfter Ton angefordert (soundChime)
 
 // Lautstaerke 0..100 -> Verstaerkung 0..1, quadratisch, damit der Regler sich
 // nach Gehoer gleichmaessig anfuehlt (50 % ~ -12 dB, 25 % ~ -24 dB).
@@ -92,7 +94,12 @@ static constexpr int RATE = 22050;  // = SCREAM_RATE der Aufnahme
 #if HAVE_SAMPLE
 static_assert(SCREAM_RATE == RATE, "scream_sample.h mit 22050 Hz erzeugen");
 #endif
-static constexpr int CHUNK = 128;  // Samples pro Schreibvorgang
+static constexpr int CHUNK = 128;  // Samples pro Block
+// DMA-Puffer: 8 x 256 Frames = ~93 ms. Gefuellt wird er von einem eigenen Audio-Task
+// mit hoeherer Prioritaet als die Animation (loop). Frueher wurde nur einmal pro Bild
+// nachgefuellt (alle >= 33 ms) bei nur 35 ms Puffer: dauerte ein Bild laenger, gab es
+// hoerbare Aussetzer.
+static constexpr int DMA_BUFS = 8, DMA_LEN = 256;
 static const i2s_port_t PORT = I2S_NUM_0;
 static int16_t buf[CHUNK];         // mono, von den Klangerzeugern gefuellt
 // Ausgegeben wird Stereo mit demselben Signal links und rechts: Der MAX98357A braucht
@@ -107,6 +114,10 @@ static float env = 0;   // Huellkurve
 static float gain = 0;  // aktuelle Verstaerkung, gleitet zur eingestellten Lautstaerke
 static float gainTarget = 0;
 static bool i2sOk = false;
+
+// Zustand vom Hauptprogramm (loop) fuer den Audio-Task
+static volatile bool aScreaming = false;
+static volatile uint8_t aVolume = 75, aVoice = 1;
 
 // pro Sample aufrufen: Lautstaerke-Aenderungen in ~20 ms einblenden statt springen
 static inline float gainStep() {
@@ -123,8 +134,8 @@ static void i2sInit() {
   cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
   cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;  // Stereo, siehe frame[]
   cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
-  cfg.dma_buf_count = 6;
-  cfg.dma_buf_len = CHUNK;
+  cfg.dma_buf_count = DMA_BUFS;
+  cfg.dma_buf_len = DMA_LEN;
   cfg.tx_desc_auto_clear = true;
   i2s_pin_config_t pins = {};
   pins.mck_io_num = I2S_PIN_NO_CHANGE;
@@ -137,6 +148,8 @@ static void i2sInit() {
   else i2s_zero_dma_buffer(PORT);
   chimeInit();
 }
+
+static void audioTask(void *);
 
 // Ein "Schrei": schnarrende Saegezahn-Stimme, die auf und ab heult,
 // mit zweiter, leicht verstimmter Stimme und etwas Rauschen.
@@ -258,49 +271,39 @@ static void chimePlay() {
 
 static bool useSample = false;
 
-static void i2sUpdate(bool screaming, uint8_t volume) {
-  static bool silentSent = false;
-  static size_t pending = 0;  // noch offene Bytes von frame
-  if (!i2sOk) return;
-  if (chimeReq) {
-    chimeReq = false;
-    chimeBegin();
-  }
-  if (screaming) chimeActive = false;  // Schrei hat Vorrang
-#if HAVE_SAMPLE
-  const bool screamBusy = useSample ? (screaming || sampleEnv > 0.f) : (screaming || env >= 0.001f);
-#else
-  const bool screamBusy = screaming || env >= 0.001f;
-#endif
-  const bool busy = screamBusy || chimeActive;
-  gainTarget = volGain(volume);
-  if (!busy && pending == 0) {
-    gain = gainTarget;  // in der Ruhe direkt uebernehmen: naechster Schrei startet richtig laut
-    if (!silentSent) {
-      i2s_zero_dma_buffer(PORT);
-      silentSent = true;
+// Audio-Task: erzeugt Block fuer Block und schreibt blockierend in den DMA-Puffer.
+// Er wartet also immer genau so lange, bis wieder Platz ist, und laeuft unabhaengig
+// davon, wie lange die Animation fuer ein Bild braucht. In der Ruhe gehen Nullen raus.
+static void audioTask(void *) {
+  for (;;) {
+    const bool screaming = aScreaming;
+    if (!screaming) useSample = HAVE_SAMPLE && aVoice == 1;  // Klang nur zwischen zwei Schreien wechseln
+    if (chimeReq) {
+      chimeReq = false;
+      chimeBegin();
     }
-    return;
-  }
-  silentSent = false;
-  // so viel nachfuellen, wie ohne Warten in den DMA-Puffer passt;
-  // ein angefangener Block wird in der naechsten Runde fertig geschrieben
-  for (int k = 0; k < 6; k++) {
-    if (pending == 0) {
-      if (!screamBusy) chimePlay();  // sanfter Ton (startet erst, wenn ein Schrei ausgeklungen ist)
+    if (screaming) chimeActive = false;  // Schrei hat Vorrang
 #if HAVE_SAMPLE
-      else if (useSample) samplePlay(screaming);
-      else synth(screaming);
+    const bool screamBusy = useSample ? (screaming || sampleEnv > 0.f) : (screaming || env >= 0.001f);
 #else
-      else synth(screaming);
+    const bool screamBusy = screaming || env >= 0.001f;
 #endif
-      for (int i = 0; i < CHUNK; i++) frame[2 * i] = frame[2 * i + 1] = buf[i];
-      pending = sizeof(frame);
+    gainTarget = volGain(aVolume);
+    if (!screamBusy && !chimeActive) {
+      gain = gainTarget;  // in der Ruhe direkt uebernehmen: naechster Schrei startet richtig laut
+      memset(buf, 0, sizeof(buf));
+    } else if (!screamBusy) {
+      chimePlay();  // sanfter Ton (startet erst, wenn ein Schrei ausgeklungen ist)
+#if HAVE_SAMPLE
+    } else if (useSample) {
+      samplePlay(screaming);
+#endif
+    } else {
+      synth(screaming);
     }
+    for (int i = 0; i < CHUNK; i++) frame[2 * i] = frame[2 * i + 1] = buf[i];
     size_t written = 0;
-    i2s_write(PORT, (const uint8_t *)frame + (sizeof(frame) - pending), pending, &written, 0);
-    pending -= written;
-    if (pending > 0) break;  // DMA voll -> naechste Loop-Runde
+    i2s_write(PORT, frame, sizeof(frame), &written, portMAX_DELAY);
   }
 }
 
@@ -312,6 +315,11 @@ void soundInit(uint8_t m) {
     TONE_SET(0);
   } else if (mode == 2) {
     i2sInit();
+    // Prioritaet 5: vor der Animation (loop, 1), hinter dem WLAN-Stack
+    if (i2sOk && xTaskCreate(audioTask, "audio", 4096, nullptr, 5, nullptr) != pdPASS) {
+      i2sOk = false;
+      Serial.println("Audio-Task konnte nicht starten - Ton aus");
+    }
   }
 }
 
@@ -319,9 +327,10 @@ void soundUpdate(uint32_t now, bool screaming, uint8_t volume, uint8_t voice) {
   if (mode == 1) {
     piezoUpdate(now, screaming, volume);
   } else if (mode == 2) {
-    // Klang nur zwischen zwei Schreien umschalten, nicht mittendrin
-    if (!screaming) useSample = HAVE_SAMPLE && voice == 1;
-    i2sUpdate(screaming, volume);
+    // nur weitergeben, den Ton erzeugt der Audio-Task
+    aVolume = volume;
+    aVoice = voice;
+    aScreaming = screaming;
   }
 }
 
