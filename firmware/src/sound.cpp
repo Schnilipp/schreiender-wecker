@@ -154,7 +154,10 @@ static void audioTask(void *);
 // Ein "Schrei": schnarrende Saegezahn-Stimme, die auf und ab heult,
 // mit zweiter, leicht verstimmter Stimme und etwas Rauschen.
 static void synth(bool screaming) {
-  for (int i = 0; i < CHUNK; i++, t++) {
+  // alle Perioden unten (0,625 s, 1/23 s, 0,9 s) gehen genau in 45 s auf: t dort zuruecksetzen,
+  // damit t / RATE als float auch nach langem Schreien genau bleibt
+  static constexpr uint32_t LOOP = 45 * RATE;
+  for (int i = 0; i < CHUNK; i++, t = (t + 1) % LOOP) {
     float target = screaming ? 1.f : 0.f;
     env += (target - env) * (target > env ? 0.0029f : 0.0011f);
     float s = 0;

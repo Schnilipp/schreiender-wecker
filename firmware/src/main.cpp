@@ -138,29 +138,6 @@ static void handTip(float deg, float len, float &x, float &y) {
   y = DIAL_CY - len * cosf(a);
 }
 
-static Rect handRect(float deg, float len, float r) {
-  float tx, ty, bx, by;
-  handTip(deg, len, tx, ty);
-  handTip(deg + 180, TAIL, bx, by);
-  float m = r + OUTL + 2;
-  return {(int16_t)floorf(fminf(tx, bx) - m), (int16_t)floorf(fminf(ty, by) - m),
-          (int16_t)ceilf(fmaxf(tx, bx) + m), (int16_t)ceilf(fmaxf(ty, by) + m)};
-}
-
-static Rect handsRect(const HandState &h) {
-  Rect r = unite(handRect(h.hourDeg, HOUR_LEN, HOUR_R), handRect(h.minDeg, MIN_LEN, MIN_R));
-  if (settings.showSecondHand) {
-    // Sekundenzeiger hat einen laengeren Schwanz (26 px) mit Gegengewicht
-    float tx, ty, bx, by;
-    handTip(h.secDeg, SEC_LEN, tx, ty);
-    handTip(h.secDeg + 180, 26, bx, by);
-    Rect s{(int16_t)floorf(fminf(tx, bx) - 6), (int16_t)floorf(fminf(ty, by) - 6),
-           (int16_t)ceilf(fmaxf(tx, bx) + 6), (int16_t)ceilf(fmaxf(ty, by) + 6)};
-    r = unite(r, s);
-  }
-  Rect hub{DIAL_CX - 12, DIAL_CY - 12, DIAL_CX + 12, DIAL_CY + 12};
-  return unite(r, hub);
-}
 
 static void drawHand(Canvas &c, float deg, float len, float r, uint16_t col) {
   float tx, ty, bx, by;
@@ -305,6 +282,81 @@ static void renderRegion(Rect r) {
   }
 }
 
+// ---------------------------------------------------------------- Zeiger nachzeichnen
+// Ein Zeiger ist eine "Kapsel": Linie von (x0,y0) nach (x1,y1) plus alles im Abstand m
+// (Umriss, Kantenglaettung und Gegengewicht passen hinein).
+struct Capsule {
+  float x0, y0, x1, y1, m;
+};
+
+static Capsule handCapsule(float deg, float len, float tail, float m) {
+  Capsule k;
+  handTip(deg, len, k.x1, k.y1);
+  handTip(deg + 180, tail, k.x0, k.y0);
+  k.m = m;
+  return k;
+}
+
+// x-Spanne, die eine Kapsel in den Zeilen [ya, yb) bedecken kann: Jeder ihrer Punkte liegt
+// hoechstens m neben einem Linienpunkt, und dessen y liegt dann in [ya - m, yb + m].
+static bool capsuleSpan(const Capsule &k, int ya, int yb, float &xl, float &xr) {
+  float x0 = k.x0, y0 = k.y0, x1 = k.x1, y1 = k.y1;
+  if (y0 > y1) {
+    std::swap(x0, x1);
+    std::swap(y0, y1);
+  }
+  const float lo = ya - k.m, hi = yb + k.m;
+  if (y1 < lo || y0 > hi) return false;
+  float ax = x0, bx = x1;
+  if (y1 - y0 > 1e-3f) {
+    if (y0 < lo) ax = x0 + (x1 - x0) * (lo - y0) / (y1 - y0);
+    if (y1 > hi) bx = x0 + (x1 - x0) * (hi - y0) / (y1 - y0);
+  }
+  xl = fminf(ax, bx) - k.m;
+  xr = fmaxf(ax, bx) + k.m;
+  return true;
+}
+
+// Nur die Streifen entlang der Kapseln neu zeichnen statt ihres umschliessenden Rechtecks:
+// Ein schraeger Zeiger braucht so pro Streifen nur ein schmales Stueck.
+static void renderCapsules(const Capsule *ks, int n) {
+  float ymin = 1e9f, ymax = -1e9f;
+  for (int i = 0; i < n; i++) {
+    ymin = fminf(ymin, fminf(ks[i].y0, ks[i].y1) - ks[i].m);
+    ymax = fmaxf(ymax, fmaxf(ks[i].y0, ks[i].y1) + ks[i].m);
+  }
+  const int yEnd = min<int>(DIAL_H, (int)ceilf(ymax) + 1);
+  for (int y = max<int>(0, (int)floorf(ymin)); y < yEnd; y += BAND) {
+    const int yb = min(y + BAND, yEnd);
+    float xl = 1e9f, xr = -1e9f, l, r;
+    for (int i = 0; i < n; i++) {
+      if (capsuleSpan(ks[i], y, yb, l, r)) {
+        xl = fminf(xl, l);
+        xr = fmaxf(xr, r);
+      }
+    }
+    if (xl <= xr) renderRegion({(int16_t)floorf(xl), (int16_t)y, (int16_t)(ceilf(xr) + 1), (int16_t)yb});
+  }
+}
+
+// Jeden bewegten Zeiger einzeln nachzeichnen (alte und neue Lage). Frueher war es ein Rechteck
+// um alle drei Zeiger: je nach Uhrzeit (z. B. 9:15) fast das halbe Zifferblatt, jede Sekunde.
+static void renderHands(const HandState &a, const HandState &b) {
+  const float mh = HOUR_R + OUTL + 2, mm = MIN_R + OUTL + 2;
+  if (a.hourDeg != b.hourDeg) {
+    const Capsule k[2] = {handCapsule(a.hourDeg, HOUR_LEN, TAIL, mh), handCapsule(b.hourDeg, HOUR_LEN, TAIL, mh)};
+    renderCapsules(k, 2);
+  }
+  if (a.minDeg != b.minDeg) {
+    const Capsule k[2] = {handCapsule(a.minDeg, MIN_LEN, TAIL, mm), handCapsule(b.minDeg, MIN_LEN, TAIL, mm)};
+    renderCapsules(k, 2);
+  }
+  if (a.secDeg != b.secDeg) {  // Schwanz 26 px mit Gegengewicht (Radius 4)
+    const Capsule k[2] = {handCapsule(a.secDeg, SEC_LEN, 26, 6), handCapsule(b.secDeg, SEC_LEN, 26, 6)};
+    renderCapsules(k, 2);
+  }
+}
+
 static void setBrightness(uint8_t v) {
 #if TFT_BL >= 0
   PWM_WRITE(TFT_BL, PWM_CH_BL, v);
@@ -349,6 +401,29 @@ static void checkAlarms(const struct tm &t, uint32_t now) {
   if (settings.hourlyEnabled && t.tm_min == 0 && !inNight(t)) startScream(now, settings.hourlyDuration);
 }
 
+// Bildrate fuer /api/status: Bilder pro Sekunde und laengster Abstand zweier Bilder (je 5 s)
+static struct {
+  uint32_t winStart = 0, frames = 0, maxGap = 0;
+  float fps = 0;
+  uint16_t maxMs = 0;
+} perf;
+
+static void perfFrame(uint32_t now, uint32_t gap) {
+  perf.frames++;
+  if (gap > perf.maxGap) perf.maxGap = gap;
+  if (now - perf.winStart >= 5000) {
+    perf.fps = perf.frames * 1000.f / (now - perf.winStart);
+    perf.maxMs = (uint16_t)min<uint32_t>(perf.maxGap, 65535);
+    perf.frames = perf.maxGap = 0;
+    perf.winStart = now;
+  }
+}
+
+void appFrameStats(float &fps, uint16_t &maxMs) {
+  fps = perf.fps;
+  maxMs = perf.maxMs;
+}
+
 static void updateTime(uint32_t now) {
   struct tm t;
   if (!readLocalTime(t)) {
@@ -366,6 +441,12 @@ static void updateTime(uint32_t now) {
   handsNow = h;
   anim.night = inNight(t);
   checkAlarms(t, now);
+}
+
+// Sinus mit Periode periodMs aus der Laufzeit. Rechnet mit now % periodMs: float hat nur 24 Bit,
+// ein Sinus direkt aus now wird nach einigen Tagen Laufzeit grob und die Bewegung stufig.
+static inline float osc(uint32_t now, uint32_t periodMs, float phase = 0.f) {
+  return sinf(2.f * (float)M_PI * (float)(now % periodMs) / (float)periodMs + phase);
 }
 
 static void updateAnim(uint32_t now, float dt) {
@@ -406,22 +487,22 @@ static void updateAnim(uint32_t now, float dt) {
   }
   if (anim.night && !anim.screaming && !anim.chiming) {
     // nachts schlaeft er: Augen fast zu, ab und zu ein Blinzeln
-    anim.blink = fmaxf(anim.blink, 0.82f + 0.06f * sinf(now / 900.f));
+    anim.blink = fmaxf(anim.blink, 0.82f + 0.06f * osc(now, 5655));
   }
 
   // ---- Mund
   float target;
   if (anim.screaming) {
-    target = 0.9f + 0.1f * sinf(now / 45.f);
+    target = 0.9f + 0.1f * osc(now, 283);
     anim.shakeX = frand(-2.f, 2.f);
     anim.shakeY = frand(-1.5f, 1.5f);
   } else if (anim.chiming) {
-    target = 0.55f + 0.05f * sinf(now / 260.f);  // staunendes "Oh"
+    target = 0.55f + 0.05f * osc(now, 1634);  // staunendes "Oh"
     anim.shakeX = anim.shakeY = 0;
   } else {
     // ruhiges "Brabbeln": Mischung zweier Sinus-Wellen
-    float s = 0.5f + 0.5f * sinf(now / 520.f) * sinf(now / 1730.f + 1.f);
-    target = anim.night ? 0.05f + 0.06f * (0.5f + 0.5f * sinf(now / 1500.f)) : 0.1f + 0.45f * s;
+    float s = 0.5f + 0.5f * osc(now, 3267) * osc(now, 10870, 1.f);
+    target = anim.night ? 0.05f + 0.06f * (0.5f + 0.5f * osc(now, 9425)) : 0.1f + 0.45f * s;
     anim.shakeX = anim.shakeY = 0;
   }
   anim.mouth += (target - anim.mouth) * (anim.screaming ? 1.f : k);
@@ -608,6 +689,7 @@ void loop() {
     return;
   }
   float dt = (now - lastFrame) / 1000.f;
+  perfFrame(now, now - lastFrame);
   lastFrame = now;
 
   updateTime(now);
@@ -651,7 +733,7 @@ void loop() {
                   (int16_t)(g.cy + g.r + 3)});
   }
   if (handsNow != handsDrawn) {
-    renderRegion(unite(handsRect(handsDrawn), handsRect(handsNow)));
+    renderHands(handsDrawn, handsNow);
     handsDrawn = handsNow;
   }
 }

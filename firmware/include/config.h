@@ -8,7 +8,7 @@
 //      http://seltsamer-wecker.local
 // ============================================================================
 
-#define FW_VERSION "1.4.2"
+#define FW_VERSION "1.4.3"
 
 // ---------------------------------------------------------------- Verdrahtung
 // Display (GC9B72, 10-polig)  ->  ESP32-C3 SuperMini

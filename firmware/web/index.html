@@ -321,6 +321,8 @@ code{word-break:break-all}input[type=file]{max-width:100%}
         Lautstärke 100 %.</li>
       <li>Ton nur beim Berühren der Verstärker-Platine oder mit Aussetzern: Die GND-Verbindung des MAX98357A ist
         schlecht. GND-Pin nachlöten und direkt mit GND am ESP32‑C3 verbinden.</li>
+      <li>Animation ruckelt: Unter „Gerät“ zeigt „Bildrate“ die echten Bilder pro Sekunde und die längste Pause;
+        30 fps und unter 50 ms sind normal. Abhilfe: Sekundenzeiger aus oder Display-Takt 80 MHz.</li>
       <li>Passwort vergessen: Werkseinstellungen sind dann nur per USB-Neuinstallation möglich (siehe Projekt-Anleitung).</li>
     </ul>
   </div>
@@ -397,7 +399,8 @@ function renderStatus() {
   document.querySelectorAll(".volHint").forEach(el => el.textContent = vh);
   const rssi = s.rssi ? `${s.rssi} dBm (${s.rssi > -60 ? "gut" : s.rssi > -72 ? "mittel" : "schwach"})` : "–";
   const items = [["IP-Adresse", s.ip], ["Adresse", `<a href="http://${s.hostname}.local">${s.hostname}.local</a>`], ["WLAN", (s.ssid || "") + "<br><small>" + rssi + "</small>"],
-    ["Laufzeit", fmtUptime(s.uptime)], ["Freier Speicher", Math.round(s.heap / 1024) + " KB"], ["Firmware", s.version + "<br><small>" + s.build + "</small>"]];
+    ["Laufzeit", fmtUptime(s.uptime)], ["Freier Speicher", Math.round(s.heap / 1024) + " KB"],
+    ...(s.fps ? [["Bildrate", `${String(s.fps).replace(".", ",")} fps<br><small>längste Pause ${s.frameMaxMs} ms</small>`]] : []), ["Firmware", s.version + "<br><small>" + s.build + "</small>"]];
   $("#info").innerHTML = items.map(([k, v]) => `<div class="kv"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
   $("#fwv").textContent = s.version + " (" + s.build + ")";
   $("#selfLink").href = "http://" + s.hostname + ".local"; $("#selfLink").textContent = "http://" + s.hostname + ".local";

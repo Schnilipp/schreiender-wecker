@@ -91,6 +91,11 @@ static void handleStatus() {
   doc["hostname"] = settings.hostname;
   doc["uptime"] = millis() / 1000;
   doc["heap"] = ESP.getFreeHeap();
+  float fps;
+  uint16_t frameMaxMs;
+  appFrameStats(fps, frameMaxMs);
+  doc["fps"] = roundf(fps * 10) / 10;
+  doc["frameMaxMs"] = frameMaxMs;
   doc["version"] = FW_VERSION;
   doc["build"] = __DATE__ " " __TIME__;
   doc["soundMode"] = settings.soundMode;  // eingestellt

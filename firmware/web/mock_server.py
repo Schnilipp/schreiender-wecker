@@ -103,7 +103,7 @@ class H(BaseHTTPRequestHandler):
                 "screaming": time.time() < STATE["scream_until"], "night": False,
                 "nextAlarm": "Mo 07:00 (in 14 h 3 min)", "ip": "192.168.178.42", "ssid": "Heimnetz",
                 "rssi": -61, "hostname": CFG["hostname"], "uptime": int(time.time() - START),
-                "heap": 168000, "version": "1.4.2", "build": "Test-Server", "soundMode": CFG["soundMode"],
+                "heap": 168000, "fps": 29.8, "frameMaxMs": 41, "version": "1.4.3", "build": "Test-Server", "soundMode": CFG["soundMode"],
                 "hasSample": True, "timer": t_info(),
                 "soundActive": STATE["sound_active"], "soundOk": True,
             })

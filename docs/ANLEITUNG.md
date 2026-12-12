@@ -326,6 +326,7 @@ oder 10:30) ansetzen und den Ring vorsichtig heraushebeln. Die Nasen sind schrä
 | PlatformIO: „Could not install package“ / „Dateiname zu lang“ | Projekt in einen kürzeren Pfad verschieben (Windows-Grenze 260 Zeichen). |
 | Frontring rastet nicht ein | Kodierfeder bei 12 Uhr ausrichten. Kabel dürfen nicht unter dem Kragen eingeklemmt sein. |
 | Display wackelt | dickere Schaumpads verwenden. |
+| Animation ruckelt | Firmware 1.4.3 oder neuer aufspielen (zeichnet die Zeiger deutlich sparsamer neu). In der Übersicht unter „Gerät“ zeigt „Bildrate“ die echten fps und die längste Pause; 30 fps und unter 50 ms sind normal. Hilft weiter: Sekundenzeiger aus, oder Display-Takt 80 MHz (bei Bildfehlern zurück auf 40 MHz). |
 
 **Schnelltest des Schreis:** Im Webinterface in der Übersicht auf „Jetzt schreien lassen“ klicken. Wie er klingen
 soll, zeigt vorab auch der [Simulator](simulator.html) im Browser.
@@ -357,8 +358,13 @@ ESP32‑C3. Deshalb:
 
 1. Das unbewegliche Zifferblatt liegt fertig gerendert im **Flash** (`dial_bg.h`).
 2. Pro Frame (bis 30 fps) werden nur die **Bereiche neu berechnet, die sich bewegen**: die beiden Augen, der Mund,
-   die vier Zahnräder und, wenn sich die Minute ändert, der Bereich der Zeiger. Beim Timer-Ring nur das kleine
-   Stück, um das er gerade kürzer geworden ist (etwa 1 Pixel Umfang pro Schritt).
+   die vier Zahnräder und jeder Zeiger, der sich bewegt hat. Bei den Zeigern nicht das Rechteck um den Zeiger,
+   sondern pro Streifen nur das schmale Stück entlang der alten und der neuen Lage (`renderHands()`). Ein schräger
+   Sekundenzeiger kostet so rund 6.000 statt 32.000 Pixel pro Sekunde. Bis 1.4.2 war es ein Rechteck um alle drei
+   Zeiger, je nach Uhrzeit fast das halbe Zifferblatt, was einmal pro Sekunde sichtbar ruckelte. Beim Timer-Ring
+   nur das kleine Stück, um das er gerade kürzer geworden ist (etwa 1 Pixel Umfang pro Schritt).
+   `/api/status` meldet mit `fps` und `frameMaxMs` die tatsächliche Bildrate und die längste Pause zwischen zwei
+   Bildern der letzten 5 s (Webinterface: Übersicht → Gerät).
 3. Jeder Bereich wird in **Streifen zu 24 Zeilen** (17 KB Puffer) zerlegt: Hintergrund aus dem Flash kopieren,
    alle beweglichen Teile darüberzeichnen, Streifen per SPI ans Display schicken. Weil immer die ganze Szene in den
    Streifen gezeichnet wird, liegen Zeiger korrekt über Augen und Mund.
