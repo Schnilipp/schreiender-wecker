@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 START = time.time()
-STATE = {"scream_until": 0, "time_offset": 0}
+STATE = {"scream_until": 0, "time_offset": 0, "sound_active": None}
 CFG = {
     "timezone": "CET-1CEST,M3.5.0,M10.5.0/3", "tzLabel": "Europe/Berlin",
     "ntp1": "pool.ntp.org", "ntp2": "time.cloudflare.com", "hostname": "seltsamer-wecker",
@@ -103,8 +103,9 @@ class H(BaseHTTPRequestHandler):
                 "screaming": time.time() < STATE["scream_until"], "night": False,
                 "nextAlarm": "Mo 07:00 (in 14 h 3 min)", "ip": "192.168.178.42", "ssid": "Heimnetz",
                 "rssi": -61, "hostname": CFG["hostname"], "uptime": int(time.time() - START),
-                "heap": 168000, "version": "1.4.0", "build": "Test-Server", "soundMode": CFG["soundMode"],
+                "heap": 168000, "version": "1.4.1", "build": "Test-Server", "soundMode": CFG["soundMode"],
                 "hasSample": True, "timer": t_info(),
+                "soundActive": STATE["sound_active"], "soundOk": True,
             })
         self._send(404, "Nicht gefunden", "text/plain")
 
@@ -157,6 +158,8 @@ class H(BaseHTTPRequestHandler):
         if self.path in ("/api/stop", "/api/time", "/api/restart", "/api/factory", "/api/wifireset"):
             if self.path == "/api/stop":
                 STATE["scream_until"] = 0
+            if self.path == "/api/restart":
+                STATE["sound_active"] = CFG["soundMode"]
             print("POST", self.path, body[:80])
             return self._send(200, {"ok": True})
         if self.path.startswith("/update"):
@@ -169,5 +172,6 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    STATE["sound_active"] = CFG["soundMode"]  # wie beim Booten
     print("Test-Webinterface: http://localhost:8080")
     ThreadingHTTPServer(("127.0.0.1", 8080), H).serve_forever()

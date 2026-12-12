@@ -94,7 +94,13 @@ static_assert(SCREAM_RATE == RATE, "scream_sample.h mit 22050 Hz erzeugen");
 #endif
 static constexpr int CHUNK = 128;  // Samples pro Schreibvorgang
 static const i2s_port_t PORT = I2S_NUM_0;
-static int16_t buf[CHUNK];
+static int16_t buf[CHUNK];         // mono, von den Klangerzeugern gefuellt
+// Ausgegeben wird Stereo mit demselben Signal links und rechts: Der MAX98357A braucht
+// mindestens 32 Bit-Takte pro Frame und spielt je nach Beschaltung von SD den linken,
+// den rechten oder beide Kanaele. Mono ("nur links") kann auf dem ESP32-C3 mit seinem
+// TDM-faehigen I2S je nach Treiber nur einen 16-Bit-Kanal oder den falschen Kanal senden
+// und bleibt dann stumm.
+static int16_t frame[CHUNK * 2];
 static float phase = 0, phase2 = 0;
 static uint32_t t = 0;  // Sample-Zaehler
 static float env = 0;   // Huellkurve
@@ -115,7 +121,7 @@ static void i2sInit() {
   cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
   cfg.sample_rate = RATE;
   cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
-  cfg.channel_format = I2S_CHANNEL_FMT_ONLY_LEFT;
+  cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;  // Stereo, siehe frame[]
   cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
   cfg.dma_buf_count = 6;
   cfg.dma_buf_len = CHUNK;
@@ -254,7 +260,7 @@ static bool useSample = false;
 
 static void i2sUpdate(bool screaming, uint8_t volume) {
   static bool silentSent = false;
-  static size_t pending = 0;  // noch offene Bytes von buf
+  static size_t pending = 0;  // noch offene Bytes von frame
   if (!i2sOk) return;
   if (chimeReq) {
     chimeReq = false;
@@ -288,10 +294,11 @@ static void i2sUpdate(bool screaming, uint8_t volume) {
 #else
       else synth(screaming);
 #endif
-      pending = sizeof(buf);
+      for (int i = 0; i < CHUNK; i++) frame[2 * i] = frame[2 * i + 1] = buf[i];
+      pending = sizeof(frame);
     }
     size_t written = 0;
-    i2s_write(PORT, (const uint8_t *)buf + (sizeof(buf) - pending), pending, &written, 0);
+    i2s_write(PORT, (const uint8_t *)frame + (sizeof(frame) - pending), pending, &written, 0);
     pending -= written;
     if (pending > 0) break;  // DMA voll -> naechste Loop-Runde
   }
@@ -323,3 +330,7 @@ void soundChime() {
 }
 
 bool soundHasSample() { return HAVE_SAMPLE; }
+
+uint8_t soundActiveMode() { return mode; }
+
+bool soundOk() { return mode != 2 || i2sOk; }

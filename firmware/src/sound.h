@@ -17,3 +17,7 @@ void soundUpdate(uint32_t nowMs, bool screaming, uint8_t volume, uint8_t voice);
 void soundChime();
 // true, wenn firmware/include/scream_sample.h beim Bauen vorhanden war
 bool soundHasSample();
+// tatsaechlich laufender Modus (ein geaenderter Modus wirkt erst nach Neustart)
+uint8_t soundActiveMode();
+// false, wenn der I2S-Treiber fuer den MAX98357A nicht starten konnte
+bool soundOk();

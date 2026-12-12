@@ -93,7 +93,9 @@ static void handleStatus() {
   doc["heap"] = ESP.getFreeHeap();
   doc["version"] = FW_VERSION;
   doc["build"] = __DATE__ " " __TIME__;
-  doc["soundMode"] = settings.soundMode;
+  doc["soundMode"] = settings.soundMode;  // eingestellt
+  doc["soundActive"] = soundActiveMode();  // laeuft gerade (Aenderung erst nach Neustart)
+  doc["soundOk"] = soundOk();
   doc["hasSample"] = soundHasSample();
   timerToJson(doc["timer"].to<JsonObject>());
   sendJson(doc);

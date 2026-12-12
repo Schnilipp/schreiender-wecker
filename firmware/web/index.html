@@ -315,7 +315,10 @@ code{word-break:break-all}input[type=file]{max-width:100%}
     <h3>Probleme</h3>
     <ul>
       <li>Zeiger stehen auf 12: keine Uhrzeit. Internet prüfen oder in der Übersicht die Uhrzeit vom Gerät übernehmen.</li>
-      <li>Kein Ton: Tonausgabe unter „Erweitert“ prüfen, danach neu starten.</li>
+      <li>Kein Ton: Steht in der Übersicht „Ton: Neustart nötig“, den Wecker neu starten (die Tonausgabe wirkt erst
+        danach). Sonst Tonausgabe unter „Erweitert“ prüfen und die Verdrahtung: VIN an 5V, BCLK an GPIO 20, LRC an
+        GPIO 21, DIN an GPIO 10, Lautsprecher an der Schraubklemme. Zum Prüfen „Jetzt schreien lassen“ mit
+        Lautstärke 100 %.</li>
       <li>Passwort vergessen: Werkseinstellungen sind dann nur per USB-Neuinstallation möglich (siehe Projekt-Anleitung).</li>
     </ul>
   </div>
@@ -376,13 +379,19 @@ function renderStatus() {
   pills.push(s.timeValid ? `<span class="pill ok">Uhrzeit synchron</span>` : `<span class="pill warn">keine Uhrzeit</span>`);
   if (s.screaming) pills.push(`<span class="pill red">schreit gerade</span>`);
   if (s.night) pills.push(`<span class="pill">Schlafenszeit</span>`);
-  pills.push(`<span class="pill">${["kein Ton","Piezo","Lautsprecher"][s.soundMode] || ""}</span>`);
+  const SNAME = ["kein Ton", "Piezo", "Lautsprecher"], active = s.soundActive ?? s.soundMode;
+  const sndRestart = active !== s.soundMode, sndErr = s.soundOk === false;
+  if (sndRestart) pills.push(`<span class="pill warn">Ton: Neustart nötig</span>`);
+  else if (sndErr) pills.push(`<span class="pill warn">Ton-Fehler: Verstärker startet nicht</span>`);
+  else pills.push(`<span class="pill">${SNAME[s.soundMode] || ""}</span>`);
   if (s.timer && s.timer.mode) pills.push(`<span class="pill tmr" id="tpill" title="zum Timer"></span>`);
   $("#pills").innerHTML = pills.join("");
   $("#next").textContent = s.nextAlarm ? "Nächster Weckruf: " + s.nextAlarm : "Kein Weckruf geplant";
   $("#timeHint").style.display = s.timeValid ? "none" : "block";
   $("#rowVoice").style.display = s.hasSample ? "flex" : "none";
-  const vh = ["Tonausgabe ist aus: Einstellungen → Erweitert → Ton-Hardware", "Piezo-Summer · wirkt sofort", "Lautsprecher · wirkt sofort, auch während des Schreis"][s.soundMode] || "wirkt sofort";
+  const vh = sndRestart ? `Tonausgabe auf „${SNAME[s.soundMode]}“ geändert, läuft aber noch „${SNAME[active]}“: Wecker neu starten (Einstellungen → Erweitert → System)`
+    : sndErr ? "Der I2S-Verstärker konnte nicht gestartet werden, siehe Anleitung → Kein Ton"
+    : ["Tonausgabe ist aus: Einstellungen → Erweitert → Ton-Hardware", "Piezo-Summer · wirkt sofort", "Lautsprecher · wirkt sofort, auch während des Schreis"][s.soundMode] || "wirkt sofort";
   document.querySelectorAll(".volHint").forEach(el => el.textContent = vh);
   const rssi = s.rssi ? `${s.rssi} dBm (${s.rssi > -60 ? "gut" : s.rssi > -72 ? "mittel" : "schwach"})` : "–";
   const items = [["IP-Adresse", s.ip], ["Adresse", `<a href="http://${s.hostname}.local">${s.hostname}.local</a>`], ["WLAN", (s.ssid || "") + "<br><small>" + rssi + "</small>"],

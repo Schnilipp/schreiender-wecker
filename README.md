@@ -38,7 +38,9 @@ Die komplette **[Bauanleitung mit Funktionsbeschreibung](docs/ANLEITUNG.md)** f�
 2. [Gehäuse drucken](docs/ANLEITUNG.md#4-gehäuse-drucken): jedes Teil einzeln als 3MF/STL in [`cad/druckteile/`](cad/druckteile/)
 3. [Verdrahten](docs/ANLEITUNG.md#5-verdrahtung): ![Verdrahtung](docs/verdrahtung.svg)
 4. [Firmware flashen](docs/ANLEITUNG.md#6-firmware-flashen-und-einrichten): `pio run -t upload` im Ordner `firmware/`
-5. [Im Webinterface einstellen](docs/ANLEITUNG.md#webinterface-httpseltsamer-weckerlocal): Weckzeiten, Zeitzone, Schlafenszeit
+5. [Im Webinterface einstellen](docs/ANLEITUNG.md#webinterface-httpseltsamer-weckerlocal): Weckzeiten, Zeitzone, Schlafenszeit.
+   **Mit Lautsprecher oder Piezo:** unter Einstellungen → Erweitert → Tonausgabe die eingebaute Hardware wählen,
+   speichern und neu starten (Werkseinstellung ist „kein Ton“)
 6. [Zusammenbauen](docs/ANLEITUNG.md#7-zusammenbau)
 7. Bei Problemen hilft die [Fehlersuche](docs/ANLEITUNG.md#8-inbetriebnahme-und-fehlersuche)
 
